@@ -56,7 +56,7 @@ test('健康评分保持离线、资源压力、延迟丢包与额度扣分边�
 
 test('到期与剩余天数保留原时间边界，永久套餐不扣到期分', () => {
   const now = Date.now
-  Date.now = () => new Date('2026-10-02T12:00:00').getTime()
+  Date.now = () => new Date('2026-10-02T12:00:00+08:00').getTime()
   try {
     assert.equal(expired({ expires_at: '2026-10-01' }), true)
     assert.equal(expiring({ expires_at: '2026-10-12' }), true)

@@ -1,3 +1,4 @@
+import { PROBE_TIME_ZONE, probeDay } from './probe-time.ts'
 import { ThemeSelect } from './ThemePicker'
 import { useNetworkSpeed } from './use-network-speed'
 import { ConnectionCounts, UnlockButton, UnlockDetails } from './ServerCapabilities'
@@ -182,7 +183,7 @@ function localizedRegionLabel(server: ProbeServer, code?: string): string {
 }
 
 function formatAxisDateTime(unixSeconds: number): string {
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat('zh-CN', { timeZone: PROBE_TIME_ZONE,
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -281,12 +282,11 @@ function trafficQuotaRows(servers: ProbeServer[]) {
 }
 
 function renewalTimelineRows(servers: ProbeServer[]) {
-  const now = new Date()
-  now.setHours(0, 0, 0, 0)
+  const now = new Date(`${probeDay(Date.now())}T00:00:00+08:00`)
   return servers
     .map((server, index) => {
       if (!server.expires_at || expiryTimestamp(server) === undefined) return undefined
-      const expiresAt = new Date(`${server.expires_at}T00:00:00`)
+      const expiresAt = new Date(`${server.expires_at}T00:00:00+08:00`)
       const days = Math.ceil((expiresAt.getTime() - now.getTime()) / 86400000)
       const price =
         server.renewal_price_cny ??
@@ -320,7 +320,7 @@ function RenewalTimeline({
     scrollLeft: 0,
     moved: false,
   })
-  const currentMonth = new Date().toISOString().slice(0, 7)
+  const currentMonth = probeDay(Date.now()).slice(0, 7)
   const monthlyTotal = rows.reduce(
     (total, item) => total + (item.monthlyPrice || 0),
     0
@@ -3008,7 +3008,7 @@ export function PremiumProbePage({
   useEffect(() => {
     if (!data || sampledPayload.current === data) return
     let cancelled = false
-    const label = new Intl.DateTimeFormat('zh-CN', {
+    const label = new Intl.DateTimeFormat('zh-CN', { timeZone: PROBE_TIME_ZONE,
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',

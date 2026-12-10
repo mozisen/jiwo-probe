@@ -11,7 +11,7 @@ test('只有连接出错且数据超过 20 秒没更新才提示', () => {
 })
 
 test('提示文案按秒、分钟、小时显示数据年龄', () => {
-  const at = new Date(2026, 9, 4, 9, 5).getTime()
+  const at = new Date('2026-10-04T09:05:00+08:00').getTime()
   assert.match(staleDataLabel(42_000, at), /正在显示 42 秒前（09:05）的数据/)
   assert.match(staleDataLabel(5 * 60_000 + 30_000, at), /5 分钟前/)
   assert.match(staleDataLabel(2 * 3600_000, at), /2 小时前/)

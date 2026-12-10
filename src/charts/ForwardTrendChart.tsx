@@ -1,8 +1,9 @@
+import { probeClock } from '../probe-time.ts'
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { ForwardChainData } from '../types'
 
 const latency = (value: number) => Number.isFinite(value) && value > 0 ? `${Math.round(value)} ms` : '—'
-const time = (value: number) => new Date(value * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+const time = (value: number) => probeClock(value * 1000)
 
 /** 转发链的端到端延迟与丢包曲线。单独成模块：转发链面板折叠时不用下载 recharts。 */
 export function ForwardTrendChart({ trend }: { trend: NonNullable<ForwardChainData['trend']> }) {

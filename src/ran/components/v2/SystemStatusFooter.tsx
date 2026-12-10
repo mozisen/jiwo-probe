@@ -1,3 +1,4 @@
+import { probeClock } from '../../../probe-time.ts'
 /**
  * SystemStatusFooter — small "System Operational" status pill, intended to
  * sit at the bottom of the sidebar on v2 pages.
@@ -49,25 +50,6 @@ const STATUS_SUB: Record<Status, string> = {
   operational: 'All core services running',
   degraded: 'Reconnecting…',
   down: 'No live data',
-}
-
-function fmtClock(ms: number): string {
-  const d = new Date(ms)
-  const h = String(d.getHours()).padStart(2, '0')
-  const m = String(d.getMinutes()).padStart(2, '0')
-  const s = String(d.getSeconds()).padStart(2, '0')
-  return `${h}:${m}:${s}`
-}
-
-function fmtUtcOffset(): string {
-  // Browser timezone offset, e.g. "UTC+8" or "UTC-5"
-  const offsetMin = -new Date().getTimezoneOffset()
-  const sign = offsetMin >= 0 ? '+' : '-'
-  const hours = Math.floor(Math.abs(offsetMin) / 60)
-  const mins = Math.abs(offsetMin) % 60
-  return mins === 0
-    ? `UTC${sign}${hours}`
-    : `UTC${sign}${hours}:${String(mins).padStart(2, '0')}`
 }
 
 export function SystemStatusFooter({ conn, lastUpdate }: Props) {
@@ -156,7 +138,7 @@ export function SystemStatusFooter({ conn, lastUpdate }: Props) {
             fontVariantNumeric: 'tabular-nums',
           }}
         >
-          {lastUpdate ? fmtClock(lastUpdate) : '—'}
+          {lastUpdate ? probeClock(lastUpdate, true) : '—'}
         </span>
         <span
           style={{
@@ -165,7 +147,7 @@ export function SystemStatusFooter({ conn, lastUpdate }: Props) {
             letterSpacing: '0.06em',
           }}
         >
-          {fmtUtcOffset()}
+          UTC+8
         </span>
       </div>
 

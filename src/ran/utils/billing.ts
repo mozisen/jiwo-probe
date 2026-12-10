@@ -1,3 +1,4 @@
+import { probeDay } from '../../probe-time.ts'
 /**
  * Billing parsing — Komari nodes carry { price, billing_cycle (days), currency }.
  * `billing_cycle` is **days**, not a string label. We map it to a cycle suffix
@@ -187,13 +188,8 @@ export function fmtExpiry(iso?: string): string {
   if (!iso) return '—'
   const d = new Date(iso)
   if (!Number.isFinite(d.getTime())) return '—'
-  const now = new Date()
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  if (d.getFullYear() !== now.getFullYear()) {
-    return `${d.getFullYear()}-${mm}-${dd}`
-  }
-  return `${mm}-${dd}`
+  const date = probeDay(d)
+  return date.slice(0, 4) === probeDay(Date.now()).slice(0, 4) ? date.slice(5) : date
 }
 
 /**

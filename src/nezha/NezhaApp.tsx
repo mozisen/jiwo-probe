@@ -1,3 +1,4 @@
+import { probeClock } from '../probe-time.ts'
 // 哪吒主题：照哪吒 V1 默认前台（hamster1963/nezha-dash-v1，Apache-2.0）的页面结构与视觉重写，
 // 数据仍是本站的主控快照；来源说明见 NOTICE.md。点卡片进详情沿用 Lite 的六标签详情页。
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react'
@@ -149,11 +150,11 @@ function NezhaGreeting() {
     const timer = window.setInterval(() => setNow(new Date()), 1000)
     return () => window.clearInterval(timer)
   }, [])
-  const pad = (value: number) => String(value).padStart(2, '0')
+  const [hour, minute, second] = probeClock(now, true).split(':')
   return (
     <section className="nz-greeting">
       <p>👋 概览</p>
-      <div><span>当前时间</span><time dateTime={now.toISOString()}>{pad(now.getHours())}<i>:</i>{pad(now.getMinutes())}<i>:</i>{pad(now.getSeconds())}</time></div>
+      <div><span>当前时间</span><time dateTime={now.toISOString()}>{hour}<i>:</i>{minute}<i>:</i>{second}</time></div>
     </section>
   )
 }

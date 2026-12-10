@@ -91,7 +91,7 @@ test('汇总用人民币价：优先主控换算价，没有换算时只认人�
 })
 
 test('最近到期：含已过期、跳过永久和没填日期的，按剩余天数排序取前 3 台', () => {
-  const now = Date.parse('2026-10-29T12:00:00')
+  const now = Date.parse('2026-10-29T12:00:00+08:00')
   assert.deepEqual(upcomingExpiries([
     { name: 'later', expires_at: '2026-12-01' },
     { name: 'gone', expires_at: '2026-10-20' },

@@ -1,3 +1,4 @@
+import { probeDay } from '../../../probe-time.ts'
 /**
  * NodeDetailSidePanel — inline right-side detail panel for the Nodes page.
  *
@@ -50,10 +51,7 @@ function fmtIsoDate(iso?: string): string {
   if (!iso) return '—'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  return probeDay(d)
 }
 
 function ProgressRow({

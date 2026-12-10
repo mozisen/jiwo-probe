@@ -127,7 +127,7 @@ test('traffic popover shows seven calendar days ending today, never seven old re
     { date: '2026-09-01', uplink: 99, downlink: 99, total: 198 },
     { date: '2026-09-28', uplink: 1, downlink: 2, total: 3 },
     { date: '2026-09-30', uplink: 9, downlink: 9, total: 18 },
-  ] }, new Date(2026, 8, 29, 12))
+  ] }, new Date('2026-09-28T16:00:00Z'))
   assert.deepEqual(result.days.map(day => day.date), ['2026-09-23', '2026-09-24', '2026-09-25', '2026-09-26', '2026-09-27', '2026-09-28', '2026-09-29'])
   assert.equal(result.today.total, undefined)
   assert.equal(result.days[5].total, 3)
@@ -141,7 +141,7 @@ test('daily traffic retains zero, rejects invalid values and only sums complete 
     { date: '2026-09-27', uplink: 1, downlink: 2 },
     { date: '2026-09-26', uplink: -1, downlink: 2, total: NaN },
     { date: '2026-09-25', uplink: Infinity, downlink: 2, total: '3' },
-  ] }, new Date(2026, 8, 29))
+  ] }, new Date('2026-09-29T00:00:00+08:00'))
   assert.equal(result.today.total, 0)
   assert.equal(result.days[5].total, 25)
   assert.equal(result.days[4].total, 3)
@@ -151,7 +151,7 @@ test('daily traffic retains zero, rejects invalid values and only sums complete 
 })
 
 test('seven-day window crosses month/year boundaries and empty data stays missing', () => {
-  const result = trafficWeek({}, new Date(2027, 0, 2))
+  const result = trafficWeek({}, new Date('2027-01-02T00:00:00+08:00'))
   assert.equal(result.days[0].date, '2026-12-27')
   assert.equal(result.today.date, '2027-01-02')
   assert.ok(result.days.every(day => day.total === undefined))

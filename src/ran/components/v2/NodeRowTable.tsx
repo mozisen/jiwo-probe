@@ -1,3 +1,4 @@
+import { probeDay } from '../../../probe-time.ts'
 /**
  * NodeRowTable — true tabular view of nodes, one row per node.
  *
@@ -57,16 +58,13 @@ function fmtExpire(iso?: string): { date: string; color: string } {
   if (!iso) return { date: '—', color: 'var(--fg-3)' }
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return { date: '—', color: 'var(--fg-3)' }
-  const y = d.getFullYear()
-  const mo = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
   const days = daysUntil(iso)
   let color = 'var(--fg-1)'
   if (typeof days === 'number') {
     if (days < 7) color = 'var(--signal-bad)'
     else if (days < 30) color = 'var(--signal-warn)'
   }
-  return { date: `${y}-${mo}-${day}`, color }
+  return { date: probeDay(d), color }
 }
 
 export function NodeRowTable({

@@ -1,3 +1,4 @@
+import { probeDay } from '../../../probe-time.ts'
 import { memo } from 'react'
 /**
  * NodeCardCompactV2 — dense node card for the v2 redesign.
@@ -151,9 +152,6 @@ function fmtExpiry(expISO?: string): { date: string; days: string; color: string
   if (!expISO) return { date: '—', days: '', color: 'var(--fg-3)' }
   const d = new Date(expISO)
   if (Number.isNaN(d.getTime())) return { date: '—', days: '', color: 'var(--fg-3)' }
-  const y = d.getFullYear()
-  const mo = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
   const dt = daysUntil(expISO)
   let color = 'var(--fg-1)'
   if (typeof dt === 'number') {
@@ -161,7 +159,7 @@ function fmtExpiry(expISO?: string): { date: string; days: string; color: string
     else if (dt < 30) color = 'var(--signal-warn)'
   }
   return {
-    date: `${y}-${mo}-${day}`,
+    date: probeDay(d),
     days: typeof dt === 'number' ? `(${dt}d)` : '',
     color,
   }

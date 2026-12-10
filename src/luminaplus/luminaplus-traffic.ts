@@ -1,12 +1,13 @@
+import { probeDay } from '../probe-time.ts'
 import type { ProbeServer } from '../types'
 
 export interface TrafficDay { date: string; total?: number; upload?: number; download?: number }
 const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 
-/** Date-only controller rows use the visitor's calendar; Worker estimates use UTC. */
+/** Date-only controller rows use the controller's calendar; Worker estimates use UTC. */
 export function trafficWeek(server: Pick<ProbeServer, 'daily_traffic' | 'daily_traffic_scope' | 'daily_traffic_estimated'>, now = new Date()) {
   const utc = server.daily_traffic_scope === 'probe_estimated_from_cumulative'
-  const today = utc ? now.toISOString().slice(0, 10) : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const today = utc ? now.toISOString().slice(0, 10) : probeDay(now)
   const end = Date.parse(`${today}T00:00:00Z`)
   const rows = new Map((server.daily_traffic || []).map(row => [row.date, row]))
   const days: TrafficDay[] = Array.from({ length: 7 }, (_, index) => {

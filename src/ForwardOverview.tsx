@@ -1,3 +1,4 @@
+import { probeClock } from './probe-time.ts'
 import { Fragment, useMemo, useState, type CSSProperties } from 'react'
 import { ChevronDown, Network } from 'lucide-react'
 import type { ProbePayload, ProbeServer } from './types'
@@ -10,7 +11,7 @@ const roles = { entry: '入口', mid: '中转', exit: '出口' }
 const STATUS_LABEL: Record<ForwardStatus, string> = { ok: '正常', warn: '偏慢', down: '异常' }
 const latency = (value?: number) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? `${Math.round(value)} ms` : '—'
 const loss = (value?: number) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? `${value.toFixed(1)}%` : '—'
-const time = (value: number) => new Date(value * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+const time = (value: number) => probeClock(value * 1000)
 const day = (value: string) => value.slice(5).replace('-', '/')
 // 主控按 bucket_sec 汇总一次延迟与丢包（默认 300 秒）；页面每 3 秒刷新，数字只在下一轮探测后变化
 const probeInterval = (bucketSec?: number) => `主控每 ${Math.max(1, Math.round((bucketSec || 300) / 60))} 分钟探测一次`

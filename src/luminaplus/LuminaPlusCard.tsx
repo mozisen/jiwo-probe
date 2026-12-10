@@ -1,3 +1,4 @@
+import { PROBE_TIME_ZONE } from '../probe-time.ts'
 import { ProviderLogo } from '../ProviderLogo'
 import { ArrowDown, ArrowUp, CalendarDays, Cpu, Database, Gauge, Globe2, HardDrive, Hourglass, MemoryStick, RefreshCw, Wallet } from 'lucide-react'
 import { memo, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
@@ -65,7 +66,7 @@ function LuminaPlusCardBody({ server, index, view, trail }: LuminaPlusCardProps)
   const quota = quotaMetric(server)
   const reset = resetDays(server.period_end)
   const expiresAt = expiryTime(server)
-  const expiryDate = expiresAt === undefined ? undefined : new Date(expiresAt).toLocaleDateString('sv-SE')
+  const expiryDate = expiresAt === undefined ? undefined : new Date(expiresAt).toLocaleDateString('sv-SE', { timeZone: PROBE_TIME_ZONE })
   const days = expiresAt === undefined ? undefined : Math.ceil((expiresAt - Date.now()) / 86400000)
   const age = validNumber(server.uptime) === undefined ? '—' : server.uptime! >= 86400 ? `${Math.floor(server.uptime! / 86400)} 天` : `${Math.floor(server.uptime! / 3600)} 时`
   const permanent = isPermanent(server)

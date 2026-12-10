@@ -1,9 +1,10 @@
+import { PROBE_TIME_ZONE } from './probe-time.ts'
 import type { ProbeBucket, ProbePingSeries, ProbeServer } from './types.ts'
 import { expiryTimestamp } from './renewal.ts'
 import { primaryPing } from './ping-groups.ts'
 
 export function formatAxisDateTime(unixSeconds: number, showMinutes = true): string {
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat('zh-CN', { timeZone: PROBE_TIME_ZONE,
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -44,7 +45,7 @@ export function expired(server: ProbeServer): boolean {
 
 export function remainingDays(value?: string): string {
   if (!value) return ''
-  const days = Math.ceil((new Date(`${value}T23:59:59`).getTime() - Date.now()) / 86400000)
+  const days = Math.ceil((new Date(`${value}T23:59:59+08:00`).getTime() - Date.now()) / 86400000)
   if (days < 0) return `已过期 ${Math.abs(days)} 天`
   if (days === 0) return '今天到期'
   return `剩余 ${days} 天`

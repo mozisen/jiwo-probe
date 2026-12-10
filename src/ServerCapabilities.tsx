@@ -1,3 +1,4 @@
+import { PROBE_TIME_ZONE } from './probe-time.ts'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, CircleHelp, LockKeyhole, LockKeyholeOpen, ShieldCheck, X } from 'lucide-react'
@@ -29,7 +30,7 @@ export function ConnectionCounts({ server, variant = 'detail' }: { server: Pick<
 
 function checkedAt(value?: string) {
   const timestamp = value ? Date.parse(value) : NaN
-  return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString('zh-CN', { hour12: false }) : '时间未提供'
+  return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString('zh-CN', { timeZone: PROBE_TIME_ZONE, hour12: false }) : '时间未提供'
 }
 
 export function UnlockPanel({ unlocks }: { unlocks?: ProbeUnlock[] }) {

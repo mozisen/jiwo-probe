@@ -97,7 +97,7 @@ export function LuminaPlusTrafficPopover({ server, name }: { server: ProbeServer
         </button>)}</div>
         <div className="lp-traffic-day" aria-live="polite"><div><time dateTime={day.date}>{day.date.slice(5).replace('-', '/')}</time><strong>{day.total === undefined ? '未上报' : size(day.total)}</strong></div><span><ArrowUp size={12} />{size(day.upload)}<ArrowDown size={12} />{size(day.download)}</span></div>
       </section>
-      <p className="lp-traffic-note">{week.utc ? 'UTC 日期' : '本地日期'} · {week.estimated ? '根据累计流量估算' : '主控日流量'} · 缺失不补零</p>
+      <p className="lp-traffic-note">{week.utc ? 'UTC 日期' : '北京时间'} · {week.estimated ? '根据累计流量估算' : '主控日流量'} · 缺失不补零</p>
     </div>, document.body)}
   </>
 }

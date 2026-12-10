@@ -90,7 +90,7 @@ export function serverHealth(server: ProbeServer): HealthResult {
   }
   if (server.expires_at && !isPermanent(server)) {
     const days = Math.ceil(
-      (new Date(`${server.expires_at}T00:00:00`).getTime() - Date.now()) /
+      (new Date(`${server.expires_at}T00:00:00+08:00`).getTime() - Date.now()) /
         86400000
     )
     if (days < 0) {

@@ -1,3 +1,4 @@
+import { probeClock } from '../../../probe-time.ts'
 /**
  * AttentionNeededTable — table of nodes that most need operator attention.
  *
@@ -68,9 +69,7 @@ function fmtTime(iso?: string): string {
   if (!iso) return '—'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
-  const h = String(d.getHours()).padStart(2, '0')
-  const m = String(d.getMinutes()).padStart(2, '0')
-  return `${h}:${m}`
+  return probeClock(d)
 }
 
 export function AttentionNeededTable({

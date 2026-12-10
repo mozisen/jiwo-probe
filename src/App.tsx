@@ -1,3 +1,4 @@
+import { probeDay } from './probe-time.ts'
 import { ProviderLogo, providerLogoSrc } from './ProviderLogo'
 import { ThemeSelect } from './ThemePicker'
 import { useNetworkSpeed } from './use-network-speed'
@@ -324,10 +325,12 @@ function ServerCardLumina({ server, index }: { server: EnrichedServer; index: nu
   const upRate = server.upload_speed
   const downRate = server.download_speed
   const expireValue = isPermanent(server) ? '永久' : server.expires_at ? remainingDays(server.expires_at) : null
-  // 今日流量用量(本地时区当天; 当天无记录时回退 daily_traffic 最后一天)
+  // 今日流量用量(主控日期，估算数据使用 UTC 日期; 当天无记录时回退 daily_traffic 最后一天)
   const dailyRows = server.daily_traffic || []
   const nowDate = new Date()
-  const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`
+  const todayStr = server.daily_traffic_scope === 'probe_estimated_from_cumulative'
+    ? nowDate.toISOString().slice(0, 10)
+    : probeDay(nowDate)
   const todayRow = dailyRows.find((row) => row.date === todayStr) ?? dailyRows[dailyRows.length - 1]
   const todayUp = todayRow ? (todayRow.uplink ?? 0) : null
   const todayDown = todayRow ? (todayRow.downlink ?? 0) : null
@@ -477,7 +480,7 @@ function ServerCardLumina({ server, index }: { server: EnrichedServer; index: nu
                 {(() => {
                   // 周期重置倒计时 + 重置日 (主控 period_end, 如 2026-08-31)
                   if (!server.period_end) return isOneTimeTraffic(server) ? <span className="lumina-quota-reset" title="一次性流量：用完不重置">一次性流量</span> : null
-                  const days = Math.ceil((new Date(`${server.period_end}T23:59:59`).getTime() - Date.now()) / 86400000)
+                  const days = Math.ceil((new Date(`${server.period_end}T23:59:59+08:00`).getTime() - Date.now()) / 86400000)
                   if (days < 0) return null
                   return <span className="lumina-quota-reset" title={`流量周期 ${server.period_start ?? ''} ~ ${server.period_end}`}>{`重置 ${server.period_end.slice(5)} · 剩 ${days} 天`}</span>
                 })()}

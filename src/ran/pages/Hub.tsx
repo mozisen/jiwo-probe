@@ -1,3 +1,4 @@
+import { probeClock, probeDay } from '../../probe-time.ts'
 /**
  * HubPage — single-node cockpit / "control hub".
  *
@@ -123,8 +124,8 @@ function deriveHeartbeat7d(pingHistory: PingHistory): HeartbeatCell[] {
     const cellStart = start + i * cellMs
     const cellEnd = cellStart + cellMs
     const date = new Date(cellStart)
-    const day = date.getMonth() + 1 + '/' + date.getDate()
-    const hour = String(date.getHours()).padStart(2, '0')
+    const day = probeDay(date).slice(5).replace('-', '/')
+    const hour = probeClock(date).slice(0, 2)
     return { state: -1 as -1 | 0 | 1, label: `${day} ${hour}:00` }
   })
 
@@ -849,7 +850,7 @@ export function HubPage({
   pingLossByNode,
 }: Props) {
   const drawer = useMobileDrawer()
-  // Live UTC clock for the command bar.
+  // Live controller clock for the command bar.
   const [now, setNow] = useState<number>(() => Date.now())
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000)
@@ -1093,7 +1094,7 @@ export function HubPage({
   const subtitle = `${
     labels.raw.length > 0 ? labels.raw.map((l) => l.value).join(' · ') + ' · ' : ''
   }HUB · COCKPIT VIEW`
-  const utcTime = new Date(now).toISOString().slice(11, 19) + ' UTC'
+  const displayTime = probeClock(now, true) + ' UTC+8'
 
   return (
     <div
@@ -1185,7 +1186,7 @@ export function HubPage({
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {utcTime}
+            {displayTime}
           </div>
 
           {/* Back to detail */}

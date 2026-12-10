@@ -1,3 +1,4 @@
+import { PROBE_TIME_ZONE } from './probe-time.ts'
 // 转发链状态模型：与主控转发链列表、主控 CSS（正常 / 偏慢 / 异常）同一口径，供各主题的转发链视图使用。
 // 延迟阈值沿用上游 Premium 转发页（forwardLatencyClass）：<80 良好、<160 一般、≥160 偏高、≤0 无数据。
 // 出口组不探测下一跳，主控下发的 healthy 恒为 false，不参与健康判断。
@@ -208,7 +209,7 @@ export type CellTone = ForwardStatus | 'idle'
 
 /** 链路卡片状态条：每个 bucket 一格，判断口径与整条链一致（无数据为 idle）。 */
 // 状态条一条链几百格、每格两个时间：复用同一个格式化器，toLocaleTimeString 每次都要新建一个，慢得多。
-const CLOCK_FORMAT = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+const CLOCK_FORMAT = new Intl.DateTimeFormat('zh-CN', { timeZone: PROBE_TIME_ZONE, hour: '2-digit', minute: '2-digit', hour12: false })
 const clock = (ms: number) => CLOCK_FORMAT.format(ms)
 
 export function trendCells(chain: ForwardChainData, nowMs = Date.now()): { ts: number; tone: CellTone; label: string }[] {

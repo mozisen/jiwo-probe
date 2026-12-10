@@ -23,7 +23,7 @@ export const isPermanent = (server: Pick<ProbeServer, 'renewal_cycle'>): boolean
 /** Permanent servers never expire, including when an old expiry date remains. */
 export function expiryTimestamp(server: Pick<ProbeServer, 'renewal_cycle' | 'expires_at'>): number | undefined {
   if (isPermanent(server) || !server.expires_at) return undefined
-  const time = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(server.expires_at) ? `${server.expires_at}T23:59:59` : server.expires_at)
+  const time = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(server.expires_at) ? `${server.expires_at}T23:59:59+08:00` : server.expires_at)
   return Number.isFinite(time) ? time : undefined
 }
 

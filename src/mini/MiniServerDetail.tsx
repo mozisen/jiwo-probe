@@ -1,3 +1,4 @@
+import { PROBE_TIME_ZONE } from '../probe-time.ts'
 import { ProviderLogo } from '../ProviderLogo'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -125,7 +126,7 @@ export default function MiniServerDetail({ server, index, onClose, showHealthSco
             const detected = route?.route_type?.replace(/^CMIN$/i, 'CMI') || '未检测'
             const routeType = carrier === 'telecom' && server.telecom_paid_peer && detected === '163' ? '163 PP' : detected
             const time = route?.tested_at ? Date.parse(route.tested_at) : NaN
-            return <section key={carrier}><span>{({ telecom: '中国电信', unicom: '中国联通', mobile: '中国移动' })[carrier]}</span><strong>{routeType}</strong><small>{route?.region || '地区未上报'}</small><small>{Number.isFinite(time) ? new Date(time).toLocaleString('zh-CN', { hour12: false }) : '检测时间未上报'}</small></section>
+            return <section key={carrier}><span>{({ telecom: '中国电信', unicom: '中国联通', mobile: '中国移动' })[carrier]}</span><strong>{routeType}</strong><small>{route?.region || '地区未上报'}</small><small>{Number.isFinite(time) ? new Date(time).toLocaleString('zh-CN', { timeZone: PROBE_TIME_ZONE, hour12: false }) : '检测时间未上报'}</small></section>
           })}</div>
         </>}
         {item.key === 'unlocks' && <UnlockPanel unlocks={server.unlocks} />}

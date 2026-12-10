@@ -1,3 +1,4 @@
+import { probeClock, probeDay } from '../../../probe-time.ts'
 /**
  * HealthTrend7DChart — 7-day health score trend line.
  *
@@ -263,10 +264,10 @@ export function HealthTrend7DChart({
             const pinRight = xPct > 65
             const d = new Date(p.t)
             const today = new Date()
-            const isToday = d.toDateString() === today.toDateString()
+            const isToday = probeDay(d) === probeDay(today)
             const dateLabel = isToday
-              ? `today ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-              : `${d.getMonth() + 1}/${d.getDate()}`
+              ? `today ${probeClock(d)}`
+              : probeDay(d).slice(5).replace('-', '/')
             return (
               <div
                 style={{

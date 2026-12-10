@@ -1,3 +1,4 @@
+import { PROBE_TIME_ZONE } from '../probe-time.ts'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { ProbePingSeries, ProbeServer } from '../types'
@@ -34,7 +35,7 @@ function RangePicker({ value, onChange, options }: { value: ProbeRange; onChange
 }
 type TrendLine = { key: string; label: string; color: string }
 function TrendPlot({ rows, lines, format, loading, error, empty, percent = false, integer = false, multiDay = false }: { rows: TrendRow[]; lines: TrendLine[]; format: (value: number) => string; loading: boolean; error: boolean; empty?: string; percent?: boolean; integer?: boolean; multiDay?: boolean }) {
-  const clock = (time: number) => new Date(time * 1000).toLocaleString('zh-CN', { ...(multiDay ? { month: '2-digit', day: '2-digit' } as const : {}), hour12: false, hour: '2-digit', minute: '2-digit' })
+  const clock = (time: number) => new Date(time * 1000).toLocaleString('zh-CN', { timeZone: PROBE_TIME_ZONE, ...(multiDay ? { month: '2-digit', day: '2-digit' } as const : {}), hour12: false, hour: '2-digit', minute: '2-digit' })
   const hasPoints = rows.some(row => lines.some(line => row[line.key] != null))
   const values = rows.flatMap(row => lines.map(line => row[line.key]).filter((value): value is number => value != null))
   const low = values.length ? Math.min(...values) : 0, high = values.length ? Math.max(...values) : 1
@@ -47,7 +48,7 @@ function TrendPlot({ rows, lines, format, loading, error, empty, percent = false
           <CartesianGrid vertical={false} stroke="var(--mini-border)" />
           <XAxis dataKey="ts" type="number" domain={['dataMin', 'dataMax']} tickFormatter={clock} tick={{ fontSize: 10, fill: 'var(--mini-muted)' }} minTickGap={38} tickCount={3} axisLine={false} tickLine={false} />
           <YAxis width={58} domain={domain} allowDecimals={!integer} tickFormatter={value => format(value).replace(/\s+/g, '')} tick={{ fontSize: 10, fill: 'var(--mini-muted)' }} tickCount={4} axisLine={false} tickLine={false} />
-          <Tooltip contentStyle={{ fontSize: 11, background: 'var(--mini-surface)', border: '1px solid var(--mini-border)', borderRadius: 10, color: 'var(--mini-text)' }} labelFormatter={label => new Date(Number(label) * 1000).toLocaleString('zh-CN', { hour12: false })} formatter={(value, name) => [format(Number(value)), name]} />
+          <Tooltip contentStyle={{ fontSize: 11, background: 'var(--mini-surface)', border: '1px solid var(--mini-border)', borderRadius: 10, color: 'var(--mini-text)' }} labelFormatter={label => new Date(Number(label) * 1000).toLocaleString('zh-CN', { timeZone: PROBE_TIME_ZONE, hour12: false })} formatter={(value, name) => [format(Number(value)), name]} />
           {lines.map(line => <Line key={line.key} type="linear" dataKey={line.key} name={line.label} stroke={line.color} strokeWidth={1.6} dot={rows.filter(row => row[line.key] != null).length === 1 ? { r: 2 } : false} activeDot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />)}
         </LineChart>
       </ResponsiveContainer>}

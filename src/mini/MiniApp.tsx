@@ -1,3 +1,4 @@
+import { PROBE_TIME_ZONE } from '../probe-time.ts'
 import { ProviderLogo } from '../ProviderLogo'
 import { useMemo, useState } from 'react'
 import { Activity, ArrowDown, ArrowUp, CalendarClock, Cpu, HardDrive, LayoutGrid, List, MemoryStick, Moon, Network, PieChart, Rows3, Search, Server, Sun, Wallet } from 'lucide-react'
@@ -102,7 +103,7 @@ function NodeCard({ server, index, view }: { server: ProbeServer; index: number;
       </div>
       <div className={`mini-extra-item mini-extra-expiry${isExpiring(server) ? ' is-expiring' : ''}`}>
         <span className="mini-extra-label"><CalendarClock size={12} aria-hidden="true" />{days !== undefined && days < 0 ? '已过期' : '剩余天数'}</span>
-        <div className="mini-extra-content"><strong className="mini-extra-primary">{isPermanent(server) ? '永久' : days === undefined ? '—' : days === 0 ? '今天到期' : `${Math.abs(days)} 天`}</strong><small>{isPermanent(server) ? '一次性买断' : expiresAt === undefined ? '未设置到期日' : new Date(expiresAt).toLocaleDateString('zh-CN')}</small></div>
+        <div className="mini-extra-content"><strong className="mini-extra-primary">{isPermanent(server) ? '永久' : days === undefined ? '—' : days === 0 ? '今天到期' : `${Math.abs(days)} 天`}</strong><small>{isPermanent(server) ? '一次性买断' : expiresAt === undefined ? '未设置到期日' : new Date(expiresAt).toLocaleDateString('zh-CN', { timeZone: PROBE_TIME_ZONE })}</small></div>
       </div>
       <div className="mini-extra-item mini-extra-price">
         <span className="mini-extra-label"><Wallet size={12} aria-hidden="true" />续费价格</span>

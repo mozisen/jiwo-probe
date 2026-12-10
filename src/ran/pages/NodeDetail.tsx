@@ -1,3 +1,4 @@
+import { PROBE_TIME_ZONE } from '../../probe-time.ts'
 import { useMemo, useState } from 'react'
 import { Sidebar } from '@/components/panels/Sidebar'
 import { Topbar } from '@/components/panels/Topbar'
@@ -1257,6 +1258,7 @@ function formatRouteTime(value?: string) {
   const time = new Date(value)
   if (!Number.isFinite(time.getTime())) return ''
   return time.toLocaleString('zh-CN', {
+    timeZone: PROBE_TIME_ZONE,
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',

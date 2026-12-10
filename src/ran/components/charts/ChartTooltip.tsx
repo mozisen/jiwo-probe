@@ -1,3 +1,4 @@
+import { probeClock, probeDay } from '../../../probe-time.ts'
 import { useRef, useState, useCallback, useEffect } from 'react'
 import { contentFs } from '@/utils/fontScale'
 
@@ -190,6 +191,5 @@ export function ChartTooltipOverlay({ hover, width, height }: ChartTooltipOverla
 /** Format a unix-ms timestamp to "MM/DD HH:MM" — matches NanoMuse style. */
 export function formatTipTime(ms: number): string {
   const d = new Date(ms)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return `${probeDay(d).slice(5).replace('-', '/')} ${probeClock(d)}`
 }

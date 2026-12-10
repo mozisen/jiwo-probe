@@ -1,3 +1,4 @@
+import { probeClock } from '../../../probe-time.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useVisitorInfo } from '@/hooks/useVisitorInfo'
 import { contentFs } from '@/utils/fontScale'
@@ -763,6 +764,6 @@ function ReadCell({
 }
 
 function formatTime(d: Date): string {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+  return probeClock(d, true)
 }
 
