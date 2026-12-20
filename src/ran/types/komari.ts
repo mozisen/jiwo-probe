@@ -54,6 +54,8 @@ export interface KomariNode {
    * progress bar in that case, and so do we.
    */
   traffic_limit?: number
+  /** 服务器流量进制：decimal 时 1 GB = 1000³ 字节，其余按 1024³（主控 #2092） */
+  traffic_unit?: 'binary' | 'decimal' | string
   /** Total traffic usage supplied by mmwx when cumulative TX/RX are not split. */
   traffic_used?: number
   /** Actual traffic split for the current reset/billing period. */
@@ -74,6 +76,8 @@ export interface KomariNode {
   provider_url?: string
   telecom_paid_peer?: boolean
   return_routes?: NodeReturnRoute[]
+  /** IPv6 return routes — only present when the controller tests IPv6 and this node has results */
+  return_routes_v6?: NodeReturnRoute[]
   daily_traffic?: Array<{
     date: string
     uplink: number

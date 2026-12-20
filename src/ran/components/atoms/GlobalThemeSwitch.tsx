@@ -26,6 +26,10 @@ const GLOBAL_THEMES = [
   { value: 'emerald', label: 'Emerald' },
   { value: 'lite', label: 'Lite' },
   { value: 'nezha', label: '哪吒' },
+  { value: 'pane', label: 'Pane' },
+  { value: 'pixel-room', label: '喵星工坊' },
+  { value: 'cosmos', label: '深空星海' },
+  { value: 'meridian', label: '子午线' },
 ] as const
 
 function activeBase(): string {

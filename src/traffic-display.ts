@@ -3,6 +3,24 @@ import type { ProbeServer } from './types'
 // all：主控下发的全部每日流量（主控最多保存 30 天，每台服务器从开始统计算起，天数各不相同）
 export type TrafficRange = 'period' | 'recent7' | 'all'
 
+/** 流量进位基数（主控 #2092）：服务器设成十进制按 1000，否则 1024 */
+export function trafficBase(unit?: string): number {
+  return unit === 'decimal' ? 1000 : 1024
+}
+
+/**
+ * 多台服务器的合计按哪种进制显示：全部设成十进制才是 'decimal'；混着的、空列表是 undefined（按 1024、标 GB）。
+ * 单台服务器的数字一律按它自己的 traffic_unit，明确设成二进制的标 KiB / MiB / GiB（与主控面板一致）。
+ */
+export function sharedTrafficUnit(servers: Array<{ traffic_unit?: string }>): 'decimal' | undefined {
+  return servers.length > 0 && servers.every((server) => server.traffic_unit === 'decimal') ? 'decimal' : undefined
+}
+
+/** 额度汇总只累加设了限额的服务器，进制也只看它们 */
+export function quotaTrafficUnit(servers: Array<{ traffic_unit?: string; traffic_limit?: number }>): 'decimal' | undefined {
+  return sharedTrafficUnit(servers.filter((server) => (server.traffic_limit ?? 0) > 0))
+}
+
 export function billableTraffic(server: ProbeServer): number | undefined {
   return server.traffic_used ?? server.traffic_used_total
 }
@@ -46,6 +64,21 @@ export function trafficPeriodText(server: ProbeServer, separator = ' — '): str
   const short = days !== undefined && days <= 40
   const format = (date: string) => (short ? date.slice(5, 10) : date.slice(0, 10))
   return `${format(server.period_start)}${separator}${format(server.period_end)}`
+}
+
+/**
+ * 下次流量重置的日期和还有几天（01/03 · 21 天后）。period_end 是下个周期的第一天，按浏览器本地日期算天数；
+ * 按月重置只写月/日，半年、一年等长周期带年份。一次性流量、主控没下发周期时返回 undefined。
+ */
+export function trafficResetText(server: ProbeServer, now = Date.now()): string | undefined {
+  if (isOneTimeTraffic(server) || !server.period_end) return undefined
+  const day = server.period_end.slice(0, 10)
+  const at = new Date(`${day}T00:00:00`).getTime()
+  if (!Number.isFinite(at)) return undefined
+  const span = trafficPeriodDays(server)
+  const date = (span !== undefined && span <= 40 ? day.slice(5) : day).replaceAll('-', '/')
+  const days = Math.ceil((at - now) / DAY_MS)
+  return `${date} · ${days <= 0 ? '今天' : `${days} 天后`}`
 }
 
 export function trafficUsageLabel(server: ProbeServer): string {

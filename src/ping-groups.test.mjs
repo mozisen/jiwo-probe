@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { aggregatePingGroup, applyTriIsp, historyPingSeries, inPingChartGroup, isIpv6Ping, parsePingGroupConfig, PING_GROUP_SCRIPT_VARS, pingScope, pingTargetOptions, primaryPing, resolvePingGroups } from './ping-groups.ts'
+import { aggregatePingGroup, applyTriIsp, hasIpv6Targets, historyPingSeries, inPingChartGroup, ipv6Counterpart, isIpv6Ping, parsePingGroupConfig, PING_GROUP_SCRIPT_VARS, pingScope, pingTargetOptions, primaryPing, resolvePingGroups } from './ping-groups.ts'
 import { averagePing } from './server-format.ts'
 
 const line = (key, label, isp, ms = 50, loss = 0) => ({ key, label, isp, current_ms: ms, loss_pct: loss, buckets: [{ ms, loss }] })
@@ -181,7 +181,7 @@ test('趋势图分组：内地、海外不含 IPv6 线路，IPv6 一组含 IPv6 
   assert.deepEqual(plain.map(item => [item.key, item.label, item.current_ms]), [['__avg__', '平均', 90], ['sh-ct-v4', '上海电信', 50], ['intl-web-cloudflare', 'Cloudflare', 200]])
 })
 
-test('主控开启三网延迟时优先用主控的三个代表点，没开时保留 Cloudflare 设置', () => {
+test('主控开启延迟丢包探测点时优先用主控选的点并照它的顺序，没开时保留 Cloudflare 设置', () => {
   const cf3 = parsePingGroupConfig({ count: 2, defaultTargets: '平均延迟,海外延迟' })
   assert.equal(applyTriIsp(cf3, undefined), cf3)
   assert.equal(applyTriIsp(cf3, { enabled: false, targets: [{ isp: 'telecom', key: 'bj-ct-v4' }] }), cf3)
@@ -193,10 +193,30 @@ test('主控开启三网延迟时优先用主控的三个代表点，没开时�
     { isp: 'unicom', key: 'bj-cu-v4', label: '北京联通' },
   ] })
   assert.equal(tri.count, 3)
-  assert.deepEqual(tri.defaultTargets, ['bj-ct-v4', 'bj-cu-v4', 'bj-cm-v4'])
+  assert.deepEqual(tri.defaultTargets, ['bj-cm-v4', 'bj-ct-v4', 'bj-cu-v4'])
   assert.equal(tri.strict, true)
   assert.equal(tri.fallback, cf3)
   assert.deepEqual(tri.intlTargets, cf3.intlTargets)
+})
+
+test('主控 v0.6.6 的探测点不限三个：最多六个、同一家运营商可以多个、重复的 key 只留一个', () => {
+  const cf = parsePingGroupConfig()
+  const five = applyTriIsp(cf, { enabled: true, targets: [
+    { isp: 'telecom', key: 'sh-ct-v4' }, { isp: 'telecom', key: 'bj-ct-v4' }, { isp: 'intl', key: 'intl-web-google' },
+    { isp: 'telecom', key: 'sh-ct-v4' }, { isp: 'mobile', key: 'bj-cm-v4' }, { isp: '', key: 'custom-1' },
+  ] })
+  assert.equal(five.count, 5)
+  assert.deepEqual(five.defaultTargets, ['sh-ct-v4', 'bj-ct-v4', 'intl-web-google', 'bj-cm-v4', 'custom-1'])
+  const many = applyTriIsp(cf, { enabled: true, targets: Array.from({ length: 9 }, (_, index) => ({ isp: 'unicom', key: `t${index}` })) })
+  assert.equal(many.count, 6)
+  assert.deepEqual(many.defaultTargets, ['t0', 't1', 't2', 't3', 't4', 't5'])
+  const one = applyTriIsp(cf, { enabled: true, targets: [{ isp: 'unicom', key: 'bj-cu-v4' }] })
+  assert.equal(one.count, 1)
+  const groups = resolvePingGroups(all, five, [null, null, null, null, 'intl-web-cloudflare'])
+  assert.equal(groups.length, 5)
+  assert.equal(groups[0].target?.key, 'sh-ct-v4')
+  assert.equal(groups[4].target?.key, 'intl-web-cloudflare')
+  assert.equal(groups.some(group => group.fallback), false)
 })
 
 test('三网延迟模式按 key 命中，缺的槽位留空不拿国际目标补位，手动选择仍然优先', () => {
@@ -221,4 +241,30 @@ test('三网延迟模式下，一个代表点都没探的服务器退回 Cloudfl
   assert.deepEqual(groups, resolvePingGroups(intlOnly, cfConfig))
   const none = resolvePingGroups(pingTargetOptions([]), tri)
   assert.equal(none.length, 2)
+})
+
+test('卡片切到 v6：线路换成同一探测点的 IPv6 目标，平均换成 IPv6 延迟，海外目标保持原样', () => {
+  const lines = [
+    line('sh-ct-v4', '上海电信', 'telecom', 40), line('sh-ct-v6', '上海电信 IPv6', 'telecom', 55),
+    line('sh-cu-v4', '上海联通', 'unicom', 42),
+    line('hz-ct', '杭州电信', 'telecom', 30), line('hz-ct-v6', '杭州电信 IPv6', 'telecom', 33),
+    line('custom-a', '北京移动', 'mobile', 60), line('custom-b', '北京移动 IPv6', 'mobile', 66),
+    line('intl-web-cloudflare', 'Cloudflare', 'intl', 200),
+  ]
+  const options = pingTargetOptions(lines)
+  const pick = (key) => options.find(item => item.key === key)
+  const swap = (key) => { const result = ipv6Counterpart(pick(key), options); return [result.target?.key, result.label] }
+  assert.equal(hasIpv6Targets(options), true)
+  assert.deepEqual(swap('sh-ct-v4'), ['sh-ct-v6', '上海电信 IPv6'])
+  assert.deepEqual(swap('hz-ct'), ['hz-ct-v6', '杭州电信 IPv6'])
+  assert.deepEqual(swap('custom-a'), ['custom-b', '北京移动 IPv6'])
+  // 这台服务器没探上海联通的 IPv6：留名称、没有数据
+  assert.deepEqual(swap('sh-cu-v4'), [undefined, '上海联通 IPv6'])
+  assert.deepEqual(swap('__avg__'), ['__avg_v6__', 'IPv6 延迟'])
+  assert.deepEqual(swap('__avg_cn__'), ['__avg_v6__', 'IPv6 延迟'])
+  assert.deepEqual(swap('__avg_intl__'), ['__avg_intl__', '海外延迟'])
+  assert.deepEqual(swap('intl-web-cloudflare'), ['intl-web-cloudflare', 'Cloudflare'])
+  assert.deepEqual(swap('sh-ct-v6'), ['sh-ct-v6', '上海电信 IPv6'])
+  assert.deepEqual(swap('__avg_v6__'), ['__avg_v6__', 'IPv6 延迟'])
+  assert.equal(hasIpv6Targets(pingTargetOptions([cn, cf])), false)
 })

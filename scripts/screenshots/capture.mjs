@@ -34,6 +34,8 @@ const SHOTS = [
   ['flat', 'flat', 'light', 1440, 1000],
   ['nezha-light', 'nezha-light', null, 1440, 1000],
   ['nezha-dark', 'nezha-dark', null, 1440, 1000],
+  ['pane-light', 'pane-light', null, 1440, 1000],
+  ['pane-dark', 'pane-dark', null, 1440, 1000],
   ['sweet-light', 'sweet-light', null, 1440, 1000],
   ['sweet-dark', 'sweet-dark', null, 1440, 1000],
   ['glass-light', 'glass-light', null, 1440, 1000],
@@ -42,6 +44,11 @@ const SHOTS = [
   ['meow-dark', 'meow-dark', null, 1440, 1000],
   ['mono-light', 'mono-light', null, 1440, 1000],
   ['mono-dark', 'mono-dark', null, 1440, 1000],
+  ['pixel-room', 'pixel-room', null, 1440, 1000],
+  ['cosmos', 'cosmos-dark', null, 1440, 1000],
+  ['cosmos-light', 'cosmos-light', null, 1440, 1000],
+  ['meridian-light', 'meridian-light', null, 1440, 1000],
+  ['meridian-dark', 'meridian-dark', null, 1440, 1000],
   ['mobile-luminaplus', 'luminaplus-paper', null, 390, 844],
 ]
 

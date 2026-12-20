@@ -1,6 +1,7 @@
 import { ProviderLogo } from '../ProviderLogo'
 import { THEME_OPTIONS } from '../theme-picker-model'
 import { ThemeSelect } from '../ThemePicker'
+import { BackgroundToggle } from '../BackgroundToggle'
 import { useNetworkSpeed } from '../use-network-speed'
 import { UnlockButton } from '../ServerCapabilities'
 import { ConnectionLabel } from '../ConnectionLabel'
@@ -48,6 +49,8 @@ import { CardPingGroups } from '../CardPingGroups'
 import { LazyCard } from '../LazyCard'
 import { primaryPing } from '../ping-groups'
 import { ConnectionHistory } from '../ConnectionHistory'
+import { RouteV6Mark } from '../components/ServerVisuals'
+import { returnRouteLines, returnRoutesHidden } from '../return-routes'
 import { ForwardOverview, ServerDetail, TrafficDialog } from '../deferred'
 import { Twemoji } from '../Twemoji'
 import { PasskeyLogin } from '../PasskeyLogin'
@@ -56,6 +59,7 @@ import type { ProbePayload, ProbeServer, ThemeName } from '../types'
 import type { EnrichedServer } from '../use-probe'
 import { getDarkOverride, setDarkOverride } from '../use-probe'
 import { computeRemainingValue, formatMoney } from '../value'
+import { sharedTrafficUnit, trafficBase } from '../traffic-display'
 import { EMERALD_LEADERBOARD_ORDER, rankConnectionCounts, rankUnlocks, type EmeraldRankingType } from '../leaderboards'
 import { connectionCount } from '../unlocks'
 import './emerald.css'
@@ -92,12 +96,17 @@ function percentage(value?: number, total?: number): number {
   return clamp(((value || 0) / total) * 100)
 }
 
-function bytes(value = 0, decimals = true): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+/**
+ * trafficUnit 是服务器的流量进制（traffic_unit），只有流量才传：decimal 按 1000 进位；
+ * binary 按 1024、标 KiB / MiB / GiB；不传（内存、硬盘，以及进制混着的多台合计）按 1024、标 GB。
+ */
+function bytes(value = 0, decimals = true, trafficUnit?: string): string {
+  const base = trafficBase(trafficUnit)
+  const units = trafficUnit === 'binary' ? ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'] : ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
   let next = Math.max(0, value)
   let unit = 0
-  while (next >= 1024 && unit < units.length - 1) {
-    next /= 1024
+  while (next >= base && unit < units.length - 1) {
+    next /= base
     unit += 1
   }
   const digits = decimals && unit >= 2 ? (next >= 100 ? 0 : next >= 10 ? 1 : 2) : 0
@@ -186,7 +195,7 @@ function Overview({ servers }: { servers: EnrichedServer[] }) {
       { key: 'memory', label: '内存用量', icon: <MemoryStick size={17} />, text: bytes(memoryUsed), unit: `/ ${bytes(memoryTotal)}`, tone: 'violet' },
       { key: 'disk', label: '硬盘用量', icon: <HardDrive size={17} />, text: bytes(diskUsed), unit: `/ ${bytes(diskTotal)}`, tone: 'amber' },
       { key: 'value', label: '剩余价值', icon: <Coins size={17} />, text: remaining ? formatMoney(remaining, 'CNY', true) : '—', unit: remaining ? 'CNY' : '', tone: 'mint' },
-      { key: 'traffic', label: '累计流量', icon: <Database size={17} />, text: bytes(traffic), unit: '', tone: 'cyan' },
+      { key: 'traffic', label: '累计流量', icon: <Database size={17} />, text: bytes(traffic, true, sharedTrafficUnit(servers)), unit: '', tone: 'cyan' },
       { key: 'upload', label: '实时上行', icon: <ArrowUp size={17} />, text: networkSpeed(upload), unit: '', tone: 'blue' },
       { key: 'download', label: '实时下行', icon: <ArrowDown size={17} />, text: networkSpeed(download), unit: '', tone: 'indigo' },
     ]
@@ -316,8 +325,8 @@ function RankingPanel({ servers, type, openServer }: { servers: EnrichedServer[]
     const max = Math.max(1, ...ranked.map((row) => row.total))
     return ranked.map(({ server, total }) => ({
       server,
-      value: bytes(total),
-      sub: `收 ${bytes(server.cumulative_down)} · 发 ${bytes(server.cumulative_up)}`,
+      value: bytes(total, true, server.traffic_unit),
+      sub: `收 ${bytes(server.cumulative_down, true, server.traffic_unit)} · 发 ${bytes(server.cumulative_up, true, server.traffic_unit)}`,
       score: (total / max) * 100,
     }))
   }, [servers, type, networkSpeed])
@@ -333,7 +342,7 @@ function RankingPanel({ servers, type, openServer }: { servers: EnrichedServer[]
         <h2>{meta.title}</h2>
         <span className="emerald-panel-chip">{meta.chip}</span>
       </header>
-      {(type === 'tcp' || type === 'udp') && <p className="emerald-rank-note">非代理用户数；未上报不参与排名</p>}
+      {(type === 'tcp' || type === 'udp') && <p className="emerald-rank-note">整机连接数；未上报不参与排名</p>}
       {type === 'unlock' && <p className="emerald-rank-note">仅自制剧算解锁，检测失败不计入；无检测数据不参与排名</p>}
       <ol>
         {visibleRows.map((row, index) => {
@@ -412,6 +421,7 @@ function NodeCard({ server, index, open }: { server: EnrichedServer; index: numb
   const disk = percentage(server.disk_used, server.disk_total)
   const traffic = percentage(server.traffic_used, server.traffic_limit)
   const routes = new Map((server.return_routes || []).map((route) => [route.carrier, route]))
+  const routeV6 = returnRouteLines(server)
   const tcpCount = connectionCount(server.tcp_connections)
   const udpCount = connectionCount(server.udp_connections)
 
@@ -419,7 +429,7 @@ function NodeCard({ server, index, open }: { server: EnrichedServer; index: numb
     { key: 'cpu', label: 'CPU', value: cpu, detail: server.loadavg || `${server.cpu_cores || '—'} 核`, icon: <Cpu size={12} /> },
     { key: 'mem', label: '内存', value: memory, detail: `${bytes(server.mem_used)} / ${bytes(server.mem_total)}`, icon: <MemoryStick size={12} /> },
     { key: 'disk', label: '硬盘', value: disk, detail: `${bytes(server.disk_used)} / ${bytes(server.disk_total)}`, icon: <HardDrive size={12} /> },
-    { key: 'traffic', label: '流量', value: traffic, detail: server.traffic_limit ? `${bytes(server.traffic_used)} / ${bytes(server.traffic_limit)}` : bytes(server.traffic_used), icon: <Gauge size={12} /> },
+    { key: 'traffic', label: '流量', value: traffic, detail: server.traffic_limit ? `${bytes(server.traffic_used, true, server.traffic_unit)} / ${bytes(server.traffic_limit, true, server.traffic_unit)}` : bytes(server.traffic_used, true, server.traffic_unit), icon: <Gauge size={12} /> },
   ]
 
   return (
@@ -462,29 +472,34 @@ function NodeCard({ server, index, open }: { server: EnrichedServer; index: numb
           <span className="is-up"><ArrowUp size={11} />上 <b><MetricValue value={networkSpeed(server.upload_speed)} /></b></span>
         </div>
         <div>
-          <span title="当前周期下行流量"><ArrowDown size={11} />下行 <b>{bytes(server.traffic_used_down)}</b></span>
-          <span title="当前周期上行流量"><ArrowUp size={11} />上行 <b>{bytes(server.traffic_used_up)}</b></span>
+          <span title="当前周期下行流量"><ArrowDown size={11} />下行 <b>{bytes(server.traffic_used_down, true, server.traffic_unit)}</b></span>
+          <span title="当前周期上行流量"><ArrowUp size={11} />上行 <b>{bytes(server.traffic_used_up, true, server.traffic_unit)}</b></span>
         </div>
         <div className="emerald-connection-cell" aria-label="整机连接数">
-          <span title={`TCP ${tcpCount}：整机已建立连接数，非代理用户数；未上报显示 —。`}><ConnectionLabel protocol="TCP" size={11} /><b>{tcpCount}</b></span>
-          <span title={`UDP ${udpCount}：整机 socket 数，非代理用户数；未上报显示 —。`}><ConnectionLabel protocol="UDP" size={11} /><b>{udpCount}</b></span>
+          <span title={`TCP ${tcpCount}：整机已建立连接数；未上报显示 —。`}><ConnectionLabel protocol="TCP" size={11} /><b>{tcpCount}</b></span>
+          <span title={`UDP ${udpCount}：整机 socket 数；未上报显示 —。`}><ConnectionLabel protocol="UDP" size={11} /><b>{udpCount}</b></span>
         </div>
       </div>
       <ConnectionHistory server={server} serverIndex={index} />
       <CardPingGroups variant="emerald" ping={server.ping} serverIndex={index} serverName={server.name} />
-      <div className="emerald-route-badges" aria-label={`${name} 三网回程`}>
+      {/* 主控设了这台不显示回程：整行不画，不留三格「未知」 */}
+      {!returnRoutesHidden(server) && <div className="emerald-route-badges" aria-label={`${name} 三网回程`}>
         {routeCarriers.map(({ key, label }) => {
           const route = routes.get(key)
           let routeType = displayRoute(route?.route_type)
           if (key === 'telecom' && server.telecom_paid_peer && routeType === '163') routeType = '163 PP'
           const premium = premiumRoutes.has(routeType.replace(/[^A-Z0-9]/g, ''))
+          // 这台有 IPv6 回程时三格等高：同线标「4·6」，不同线加一行「v6 · 线路」
+          const line = routeV6.lines.find((item) => item.carrier === key)
           return (
-            <span className={`emerald-route-badge is-${key}${premium ? ' is-premium' : ''}${route ? '' : ' is-unknown'}`} key={key} title={route?.region ? `${label}回程 · ${route.region} · ${routeType}` : `${label}回程 · ${routeType}`}>
-              <small>{label}</small><strong>{routeType}</strong>
+            <span className={`emerald-route-badge is-${key}${premium ? ' is-premium' : ''}${route ? '' : ' is-unknown'}${routeV6.hasV6 ? ' route-dual' : ''}`} key={key} title={line?.v6 ? `${label}回程 · ${line.title}` : route?.region ? `${label}回程 · ${route.region} · ${routeType}` : `${label}回程 · ${routeType}`}>
+              {routeV6.hasV6
+                ? <><span className="route-main"><small>{label}</small><strong>{routeType}</strong></span>{line && <RouteV6Mark line={line} />}</>
+                : <><small>{label}</small><strong>{routeType}</strong></>}
             </span>
           )
         })}
-      </div>
+      </div>}
     </GlowCard>
     {trafficOpen && <TrafficDialog server={server} close={() => setTrafficOpen(false)} />}
     </>
@@ -508,7 +523,7 @@ function TableView({ servers, allServers, open }: { servers: EnrichedServer[]; a
                 <td>{(server.cpu_pct || 0).toFixed(1)}%</td>
                 <td>{percentage(server.mem_used, server.mem_total).toFixed(1)}%</td>
                 <td>{percentage(server.disk_used, server.disk_total).toFixed(1)}%</td>
-                <td>{bytes(server.traffic_used)}</td>
+                <td>{bytes(server.traffic_used, true, server.traffic_unit)}</td>
                 <td><span className="is-down">{networkSpeed(server.download_speed)}</span> / <span className="is-up">{networkSpeed(server.upload_speed)}</span></td>
                 <td>{ping ? `${ping.latency.toFixed(0)} ms` : '—'}</td>
               </tr>
@@ -656,6 +671,7 @@ export default function EmeraldApp({ data, onThemeChange }: { data: ProbePayload
             <button type="button" aria-label="表格视图" aria-pressed={view === 'table'} className={view === 'table' ? 'active' : ''} onClick={() => setViewMode('table')}><Table2 size={15} /><span>表格</span></button>
             <button type="button" aria-label="状态视图" aria-pressed={view === 'status'} className={view === 'status' ? 'active' : ''} onClick={() => setViewMode('status')}><Activity size={15} /><span>状态</span></button>
           </div>
+          <BackgroundToggle className="emerald-icon-button" size={17} />
           <button type="button" className="emerald-icon-button" aria-label={colorMode === 'auto' ? '自动模式' : colorMode === 'light' ? '浅色模式' : '深色模式'} title={colorMode === 'auto' ? '自动模式 · 点击切换' : colorMode === 'light' ? '浅色模式 · 点击切换' : '深色模式 · 点击切换'} onClick={switchColorMode}>
             {colorMode === 'auto' ? <SunMoon size={17} /> : colorMode === 'light' ? <Sun size={17} /> : <Moon size={17} />}
           </button>

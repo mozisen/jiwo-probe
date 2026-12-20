@@ -1,23 +1,30 @@
 import { PROBE_TIME_ZONE, probeDay } from './probe-time.ts'
 import { ThemeSelect } from './ThemePicker'
+import { BackgroundToggle } from './BackgroundToggle'
 import { useNetworkSpeed } from './use-network-speed'
 import { ConnectionCounts, UnlockButton, UnlockDetails } from './ServerCapabilities'
 import { ConnectionHistory } from './ConnectionHistory'
+import { CardPingGroups } from './CardPingGroups'
+import { computeRemainingValue, formatMoney } from './value'
+import { expired, expiring, matchesServerSearch, remainingDays, usagePair } from './server-format'
 import { SystemTrendChart } from './deferred'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, ArrowDown, ArrowUp, CalendarClock, CheckCircle2, ChevronRight, CreditCard, Crown, Globe2, Gauge, Layers, Moon, Radio, Server, ShieldCheck, Sparkles, SunMoon, Target, X, XCircle } from 'lucide-react'
+import { Activity, ArrowDown, ArrowUp, ArrowUpDown, CalendarClock, CheckCircle2, ChevronRight, Clock, Coins, CreditCard, Crown, Globe2, Gauge, Layers, Moon, Radio, Search, Server, ShieldCheck, Sparkles, SunMoon, Tag, Target, X, XCircle } from 'lucide-react'
 import type { ForwardChainData, ForwardChainTraffic, ForwardTrafficServer, ForwardChainBucket, ProbePingSeries, ProbeServer, ProbePayload } from './types'
 import { Twemoji } from './Twemoji'
 import { PasskeyLogin } from './PasskeyLogin'
-import { getThemeOverride, parseThemeName } from './use-probe'
+import { getThemeOverride, parseThemeName, useProbe } from './use-probe'
 import { EXTRA_LICENSE_BADGES, HEADER_LICENSE_BADGES } from './license-badges'
 import { FLAG_OPTIONS } from './country-flag'
 import { displayServerName } from './server-name'
-import { dailyTrafficRows, hasMoreDailyTraffic, hasTrafficPeriod, trafficPeriodText, trafficRuleLabel, type TrafficRange } from './traffic-display'
+import { dailyTrafficRows, hasMoreDailyTraffic, hasTrafficPeriod, isOneTimeTraffic, sharedTrafficUnit, trafficBase, trafficPeriodText, trafficResetText, trafficRuleLabel, trafficUsageLabel, type TrafficRange } from './traffic-display'
 import { BlackGoldGlobe, type PremiumProbeRegion } from './BlackGoldGlobe'
 import { useProbeRange } from './use-probe-range'
 import { probeBucketLabel } from './probe-ranges'
 import { CYCLE_LABELS, CYCLE_MONTHS, expiryTimestamp, isPermanent } from './renewal'
+import { returnRouteLines, returnRoutesHidden } from './return-routes'
+import { RouteV6Mark } from './components/ServerVisuals'
+import './return-routes.css'
 import './premium-probe.css'
 import { historyPingSeries, isIpv6Ping, primaryPing } from './ping-groups'
 import { serverHealth, averageLatency, percentage, resourcePercentage } from './server-health'
@@ -62,12 +69,17 @@ function LicenseNameplate({ label }: { label: string }) {
   )
 }
 
-function formatTrafficCompact(value = 0): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+/**
+ * unit 是服务器的流量进制（traffic_unit，主控 #2092）：decimal 按 1000 进位；binary 按 1024、标 KiB / MiB / GiB；
+ * 不传（进制混着的多台合计）按 1024、标 GB。
+ */
+function formatTrafficCompact(value = 0, unit?: string): string {
+  const base = trafficBase(unit)
+  const units = unit === 'binary' ? ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'] : ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
   let size = Math.max(0, value)
   let index = 0
-  while (size >= 1024 && index < units.length - 1) {
-    size /= 1024
+  while (size >= base && index < units.length - 1) {
+    size /= base
     index++
   }
   const digits = index === 0 || size >= 100 ? 0 : size >= 10 ? 1 : 2
@@ -79,7 +91,7 @@ type PremiumProbePageProps = {
   isLoading: boolean
   isError: boolean
   // 主题切换回调（经典界面 ThemeSelect 同款语义: name=null 表示跟随主控）
-  onThemeChange?: (name: 'pixel' | 'flat' | 'anime' | 'glass' | 'sweet' | 'meow' | 'mono' | 'lumina' | 'premium' | 'ran' | 'glassmorphism' | 'emerald' | 'lite' | 'luminaplus' | 'nezha' | null) => void
+  onThemeChange?: (name: 'pixel' | 'flat' | 'anime' | 'glass' | 'sweet' | 'meow' | 'mono' | 'lumina' | 'premium' | 'ran' | 'glassmorphism' | 'emerald' | 'lite' | 'luminaplus' | 'nezha' | 'pane' | 'pixel-room' | 'cosmos' | 'meridian' | null) => void
 }
 
 type StatusFilter = 'all' | 'online' | 'offline'
@@ -221,11 +233,6 @@ function buildRegions(servers: ProbeServer[]): PremiumProbeRegion[] {
   })
 }
 
-function displayReturnRoute(route: string): string {
-  return route.toUpperCase().replace(/[^A-Z0-9]/g, '') === 'CMIN'
-    ? 'CMI'
-    : route
-}
 
 function summarizeSevenDayTraffic(servers: ProbeServer[]) {
   const trafficDates = servers
@@ -275,6 +282,7 @@ function trafficQuotaRows(servers: ProbeServer[]) {
       name: server.name || `#${index + 1}`,
       used: server.traffic_used ?? server.traffic_used_total ?? 0,
       limit: server.traffic_limit || 0,
+      unit: server.traffic_unit,
     }))
     .filter((item) => item.limit > 0)
     .map((item) => ({ ...item, percent: percentage(item.used, item.limit) }))
@@ -532,6 +540,8 @@ function DataInsightPanels({
   showRenewalTimeline: boolean
 }) {
   const traffic = summarizeSevenDayTraffic(servers)
+  // 多台合计的进制：全部十进制才按 1000
+  const insightUnit = sharedTrafficUnit(servers)
   const heatmap = resourcePressureRows(servers)
   const quota = trafficQuotaRows(servers)
   const renewals = renewalTimelineRows(servers)
@@ -576,7 +586,7 @@ function DataInsightPanels({
               {traffic.map((item) => (
                 <div
                   key={item.date}
-                  title={`${item.date} · ${formatTrafficCompact(item.total)}`}
+                  title={`${item.date} · ${formatTrafficCompact(item.total, insightUnit)}`}
                 >
                   <div>
                     <i
@@ -658,8 +668,8 @@ function DataInsightPanels({
                   </i>
                   <strong>{item.percent.toFixed(0)}%</strong>
                   <small>
-                    {formatTrafficCompact(item.used)} /{' '}
-                    {formatTrafficCompact(item.limit)}
+                    {formatTrafficCompact(item.used, item.unit)} /{' '}
+                    {formatTrafficCompact(item.limit, item.unit)}
                   </small>
                 </div>
               ))}
@@ -935,10 +945,11 @@ function DailyTrafficTrend({ servers }: { servers: ProbeServer[] }) {
 
   const days = allDays.slice(-visibleDays)
   const latest = days[days.length - 1]
+  const trendUnit = sharedTrafficUnit(servers)
   const samples = days.map((day, index) => ({
     label: index === days.length - 1 ? `今日 ${day.date}` : day.date,
     value: day.total,
-    formatted: formatTrafficCompact(day.total),
+    formatted: formatTrafficCompact(day.total, trendUnit),
   }))
 
   return (
@@ -949,7 +960,7 @@ function DailyTrafficTrend({ servers }: { servers: ProbeServer[] }) {
       <div className='premium-probe-overview-chart-heading'>
         <span>每日流量趋势</span>
         <strong>
-          今日 {latest ? formatTrafficCompact(latest.total) : '—'}
+          今日 {latest ? formatTrafficCompact(latest.total, trendUnit) : '—'}
         </strong>
       </div>
       <InteractiveTrend samples={samples} />
@@ -1007,10 +1018,13 @@ function MetricBar({
   label,
   value,
   percent,
+  detail,
 }: {
   label: string
   value: string
   percent?: number
+  /** 进度条下面的小字（核数、已用 / 总量） */
+  detail?: string
 }) {
   return (
     <div className='premium-probe-resource'>
@@ -1019,6 +1033,7 @@ function MetricBar({
       <i>
         <b style={{ width: `${percent ?? 0}%` }} />
       </i>
+      {detail !== undefined && <small>{detail}</small>}
     </div>
   )
 }
@@ -2345,43 +2360,41 @@ function PremiumNetworkView({
   )
 }
 
-type PremiumTrafficDay = NonNullable<ProbeServer['daily_traffic']>[number] & {
-  missing?: boolean
-}
-
-function premiumTrafficWindow(samples: ProbeServer['daily_traffic']): PremiumTrafficDay[] {
-  const rows = (samples || [])
-    .map((sample) => {
-      const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(sample.date)
-      if (!match) return null
-      const timestamp = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-      const date = new Date(timestamp).toISOString().slice(0, 10)
-      if (date !== match[0]) return null
-      return { sample: { ...sample, date }, timestamp }
-    })
-    .filter((row): row is NonNullable<typeof row> => row !== null)
-    .sort((left, right) => left.timestamp - right.timestamp)
-
-  // 没有真实日流量时保持图表空白，不生成占位日期。
-  if (!rows.length) return []
-
-  const latestTimestamp = rows[rows.length - 1].timestamp
-  const earliestTimestamp = rows[0].timestamp
-  const spanDays = Math.floor((latestTimestamp - earliestTimestamp) / 86_400_000) + 1
-  const count = Math.min(14, Math.max(7, spanDays))
-  const byDate = new Map(rows.map(({ sample }) => [sample.date, sample]))
-
-  return Array.from({ length: count }, (_, index) => {
-    const timestamp = latestTimestamp - (count - index - 1) * 86_400_000
-    const date = new Date(timestamp).toISOString().slice(0, 10)
-    return byDate.get(date) ?? {
-      date,
-      uplink: 0,
-      downlink: 0,
-      total: 0,
-      missing: true,
-    }
-  })
+/** 详情抽屉的三网回程：IPv4 一行；有 IPv6 结果时再加一行，两行都有才标行名。精品线路金色。 */
+function PremiumDrawerRoutes({ server }: { server: ProbeServer }) {
+  const { lines, hasV6 } = returnRouteLines(server)
+  const v4 = lines.filter((line) => line.route)
+  if (!v4.length && !hasV6) {
+    return (
+      <div className='premium-probe-drawer-routes'>
+        <p>暂无回程数据</p>
+      </div>
+    )
+  }
+  // 每家一个标签：IPv4、IPv6 同线只写一遍、标「4·6」；不同线在后面接「v6 线路」；只有 IPv6 结果的只写「v6 线路」
+  return (
+    <div className='premium-probe-drawer-routes'>
+      {lines.flatMap((line) =>
+        line.route || line.v6
+          ? [
+              <span key={line.carrier} title={line.title} data-premium={(line.route && line.premium) || undefined}>
+                {line.route && <b>{line.routeType}</b>}
+                {line.v6 &&
+                  (line.same ? (
+                    <i title='IPv4、IPv6 同一线路'>4·6</i>
+                  ) : (
+                    <em data-premium={line.v6.premium || undefined}>
+                      <i>v6</i>
+                      {line.v6.routeType}
+                    </em>
+                  ))}
+                <small>{line.label}</small>
+              </span>,
+            ]
+          : [],
+      )}
+    </div>
+  )
 }
 
 function PremiumServerCard({
@@ -2408,35 +2421,40 @@ function PremiumServerCard({
     server.traffic_used_up ??
     0
   const trafficValue = server.traffic_limit
-    ? `${formatTrafficCompact(trafficUsed)} / ${formatTrafficCompact(server.traffic_limit)}`
-    : formatTrafficCompact(trafficUsed)
-  const latency = averageLatency(server)
-  const losses = primaryPing(server.ping)
-    .map((item) => item.loss_pct)
-    .filter((value) => value >= 0)
-  const loss = losses.length
-    ? losses.reduce((total, value) => total + value, 0) / losses.length
+    ? `${formatTrafficCompact(trafficUsed, server.traffic_unit)} / ${formatTrafficCompact(server.traffic_limit, server.traffic_unit)}`
+    : formatTrafficCompact(trafficUsed, server.traffic_unit)
+  const trafficPercent = server.traffic_limit
+    ? Math.min(100, Math.max(0, (trafficUsed / server.traffic_limit) * 100))
     : undefined
+  const trafficReset = isOneTimeTraffic(server) ? '一次性流量' : trafficResetText(server)
   const code = serverRegionKey(server)
   const flag = countryFlag(code) || server.region || ''
   const health = serverHealth(server)
-  const dailyTraffic = premiumTrafficWindow(server.daily_traffic)
-  const maxDailyTraffic = Math.max(
-    1,
-    ...dailyTraffic.map((day) => day.total || day.uplink + day.downlink)
-  )
-  const latencyBuckets = aggregatePingBuckets(primaryPing(server.ping))
-  const latencySamples = latencyBuckets
-    .map((bucket, bucketIndex): TrendSample | undefined => {
-      if (bucket.ms === undefined) return undefined
-      const minutesAgo = (latencyBuckets.length - 1 - bucketIndex) * 5
-      return {
-        label: minutesAgo === 0 ? '当前时间桶' : `${minutesAgo} 分钟前`,
-        value: bucket.ms,
-        formatted: `${bucket.ms.toFixed(0)} ms`,
-      }
-    })
-    .filter((sample): sample is TrendSample => sample !== undefined)
+  const uptime =
+    !server.online
+      ? '离线'
+      : server.uptime === undefined
+        ? undefined
+        : server.uptime >= 86400
+          ? `在线 ${Math.floor(server.uptime / 86400)} 天`
+          : `在线 ${Math.floor(server.uptime / 3600)} 小时`
+  const expiry = isPermanent(server) ? '永久' : remainingDays(server.expires_at)
+  const cycle = CYCLE_LABELS[server.renewal_cycle || 'month']
+  const price =
+    server.renewal_price !== undefined
+      ? `${server.renewal_currency || 'CNY'} ${server.renewal_price}/${cycle}`
+      : server.renewal_price_cny !== undefined
+        ? `CNY ${server.renewal_price_cny}/${cycle}`
+        : undefined
+  const remaining = computeRemainingValue(server)
+  const cpuDetail = server.cpu_cores
+    ? server.cpu_threads && server.cpu_threads !== server.cpu_cores
+      ? `${server.cpu_cores} 核 ${server.cpu_threads} 线程`
+      : `${server.cpu_cores} 核`
+    : undefined
+  // 三家各一格（固定顺序）；有 IPv6 回程的服务器同线标「4·6」、不同线加一行副标
+  const routes = returnRouteLines(server)
+  const hasRoutes = routes.hasV6 || !!server.return_routes?.length
 
   return (
     <article
@@ -2476,6 +2494,40 @@ function PremiumServerCard({
           <ChevronRight />
         </span>
       </header>
+      {(uptime || expiry || price || remaining) && (
+        <div className='premium-probe-card-tags'>
+          {uptime && (
+            <span title={`系统运行时间：${uptime}`}>
+              <Clock aria-hidden='true' />
+              <b>{uptime}</b>
+            </span>
+          )}
+          {expiry && (
+            <span
+              title={isPermanent(server) ? '永久有效' : `到期时间 ${server.expires_at}`}
+              data-tone={expired(server) ? 'expired' : expiring(server) ? 'expiring' : undefined}
+            >
+              <CalendarClock aria-hidden='true' />
+              <b>{expiry}</b>
+            </span>
+          )}
+          {price && (
+            <span className='is-price' title={`续费价格：${price}`}>
+              <Tag aria-hidden='true' />
+              <b>{price}</b>
+            </span>
+          )}
+          {remaining && (
+            <span
+              className='is-value'
+              title={`剩余价值（估算）${formatMoney(remaining.value, remaining.currency, remaining.isCny)}：续费价格按 ${remaining.cycleDays} 天摊到每天，乘以剩余 ${remaining.days} 天`}
+            >
+              <Coins aria-hidden='true' />
+              <b>余值 {formatMoney(remaining.value, remaining.currency, remaining.isCny)}</b>
+            </span>
+          )}
+        </div>
+      )}
       <div className='premium-probe-resource-grid'>
         <MetricBar
           label='CPU'
@@ -2483,74 +2535,84 @@ function PremiumServerCard({
             server.cpu_pct === undefined ? '—' : `${server.cpu_pct.toFixed(0)}%`
           }
           percent={server.cpu_pct}
+          detail={cpuDetail ?? '—'}
         />
         <MetricBar
           label='内存'
           value={mem === undefined ? '—' : `${mem.toFixed(0)}%`}
           percent={mem}
+          detail={usagePair(server.mem_used, server.mem_total) ?? '—'}
         />
         <MetricBar
           label='硬盘'
           value={disk === undefined ? '—' : `${disk.toFixed(0)}%`}
           percent={disk}
+          detail={usagePair(server.disk_used, server.disk_total) ?? '—'}
         />
       </div>
-      <div className='premium-probe-card-network'>
-        <div className='premium-probe-card-speeds' role='group' aria-label='实时上下行速度'>
-          <div title='实时上行速度' aria-label={`实时上行 ${currentSpeed(server.upload_speed)}`}>
-            <ArrowUp aria-hidden='true' />
-            <strong>{currentSpeed(server.upload_speed)}</strong>
-          </div>
-          <div title='实时下行速度' aria-label={`实时下行 ${currentSpeed(server.download_speed)}`}>
-            <ArrowDown aria-hidden='true' />
-            <strong>{currentSpeed(server.download_speed)}</strong>
-          </div>
+      <div className='premium-probe-card-speeds' role='group' aria-label='实时上下行速度'>
+        <div title='实时上行速度' aria-label={`实时上行 ${currentSpeed(server.upload_speed)}`}>
+          <ArrowUp aria-hidden='true' />
+          <span>上行</span>
+          <strong>{currentSpeed(server.upload_speed)}</strong>
         </div>
-        <ConnectionCounts server={server} variant="card" />
+        <div title='实时下行速度' aria-label={`实时下行 ${currentSpeed(server.download_speed)}`}>
+          <ArrowDown aria-hidden='true' />
+          <span>下行</span>
+          <strong>{currentSpeed(server.download_speed)}</strong>
+        </div>
       </div>
-      <ConnectionHistory server={server} serverIndex={index} />
-      <div className='premium-probe-server-footer'>
-        <div className='premium-probe-card-traffic'>
-          <span>周期流量</span>
+      <div
+        className='premium-probe-card-quota'
+        title={`${trafficUsageLabel(server)} · ${trafficRuleLabel(server)}`}
+      >
+        <div>
+          <ArrowUpDown aria-hidden='true' />
+          <span>流量统计</span>
           <strong>{trafficValue}</strong>
-          <i
-            aria-label={
-              dailyTraffic.length
-                ? `每日流量柱状图，近 ${dailyTraffic.length} 日`
-                : '每日流量柱状图，暂无数据'
-            }
-          >
-            {dailyTraffic.map((day) => {
-              const total = day.total || day.uplink + day.downlink
-              return (
-                <b
-                  key={day.date}
-                  className={day.missing ? 'is-empty' : undefined}
-                  title={
-                    day.missing
-                      ? `${day.date} · 暂无数据`
-                      : `${day.date} · ${formatTrafficCompact(total)}`
-                  }
-                  style={{
-                    height: day.missing
-                      ? 0
-                      : `${Math.max(8, (total / maxDailyTraffic) * 100)}%`,
-                  }}
-                />
-              )
-            })}
-          </i>
-          <small>近 {dailyTraffic.length} 日</small>
         </div>
-        <div className='premium-probe-card-latency'>
-          <span>当前延迟</span>
-          <strong>{latency === undefined ? '—' : `${latency} ms`}</strong>
-          <InteractiveTrend samples={latencySamples} compact showArea={false} />
-          <small>
-            {loss === undefined ? '暂无丢包数据' : `丢包 ${loss.toFixed(2)}%`}
-          </small>
+        <i data-level={trafficPercent !== undefined && trafficPercent >= 90 ? 'high' : undefined}>
+          <b style={{ width: `${trafficPercent ?? 0}%` }} />
+        </i>
+        <div>
+          <span>重置</span>
+          <small>{trafficReset ?? '—'}</small>
         </div>
       </div>
+      <ConnectionHistory server={server} serverIndex={index} variant='premium' />
+      <CardPingGroups
+        variant='premium'
+        ping={server.ping}
+        serverIndex={index}
+        serverName={server.name}
+      />
+      {hasRoutes && (
+        <div className='premium-probe-card-routes' aria-label='三网回程'>
+          {routes.lines.map((line) => (
+            <span
+              key={line.carrier}
+              title={line.title}
+              data-premium={line.premium || undefined}
+              className={routes.hasV6 ? 'route-dual' : undefined}
+            >
+              {routes.hasV6 ? (
+                <>
+                  <span className='route-main'>
+                    <small>{line.label}</small>
+                    <b>{line.routeType}</b>
+                  </span>
+                  <RouteV6Mark line={line} />
+                </>
+              ) : (
+                <>
+                  <small>{line.label}</small>
+                  <b>{line.routeType}</b>
+                </>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
     </article>
   )
 }
@@ -2599,23 +2661,23 @@ function ServerDetailDrawer({
     server.traffic_used === undefined
       ? null
       : {
-          used: formatTrafficCompact(server.traffic_used),
+          used: formatTrafficCompact(server.traffic_used, server.traffic_unit),
           meter: trafficRuleLabel(server),
-          rawUp: formatTrafficCompact(server.traffic_used_up ?? 0),
-          rawDown: formatTrafficCompact(server.traffic_used_down ?? 0),
+          rawUp: formatTrafficCompact(server.traffic_used_up ?? 0, server.traffic_unit),
+          rawDown: formatTrafficCompact(server.traffic_used_down ?? 0, server.traffic_unit),
           hasRaw:
             server.traffic_used_up !== undefined ||
             server.traffic_used_down !== undefined,
           adj:
             server.traffic_adjustment === undefined
               ? null
-              : `${server.traffic_adjustment < 0 ? '−' : '+'}${formatTrafficCompact(Math.abs(server.traffic_adjustment))}`,
+              : `${server.traffic_adjustment < 0 ? '−' : '+'}${formatTrafficCompact(Math.abs(server.traffic_adjustment), server.traffic_unit)}`,
           recon:
             server.traffic_used_total !== undefined &&
             server.traffic_adjustment !== undefined
-              ? `${formatTrafficCompact(server.traffic_used_total)} ${
+              ? `${formatTrafficCompact(server.traffic_used_total, server.traffic_unit)} ${
                   server.traffic_adjustment < 0 ? '−' : '+'
-                } ${formatTrafficCompact(Math.abs(server.traffic_adjustment))} = ${formatTrafficCompact(server.traffic_used)}`
+                } ${formatTrafficCompact(Math.abs(server.traffic_adjustment), server.traffic_unit)} = ${formatTrafficCompact(server.traffic_used, server.traffic_unit)}`
               : null,
           period: trafficPeriodText(server) ?? null,
           boot:
@@ -2623,8 +2685,8 @@ function ServerDetailDrawer({
               server.boot_traffic_down !== undefined) &&
             server.boot_traffic_scope !== 'all_time'
               ? {
-                  up: formatTrafficCompact(server.boot_traffic_up ?? 0),
-                  down: formatTrafficCompact(server.boot_traffic_down ?? 0),
+                  up: formatTrafficCompact(server.boot_traffic_up ?? 0, server.traffic_unit),
+                  down: formatTrafficCompact(server.boot_traffic_down ?? 0, server.traffic_unit),
                 }
               : null,
         }
@@ -2781,11 +2843,11 @@ function ServerDetailDrawer({
                   </i>
                   <strong>
                     {trafficLines.has('total')
-                      ? formatTrafficCompact(item.total)
+                      ? formatTrafficCompact(item.total, server.traffic_unit)
                       : item.uplink !== undefined && item.downlink !== undefined && trafficLines.size === 2
-                        ? `${formatTrafficCompact(trafficLines.has('uplink') ? item.uplink : item.downlink)}`
+                        ? `${formatTrafficCompact(trafficLines.has('uplink') ? item.uplink : item.downlink, server.traffic_unit)}`
                         : trafficLines.has('uplink') || trafficLines.has('downlink')
-                          ? `${formatTrafficCompact(trafficLines.has('uplink') ? item.uplink : item.downlink)}`
+                          ? `${formatTrafficCompact(trafficLines.has('uplink') ? item.uplink : item.downlink, server.traffic_unit)}`
                           : '—'}
                   </strong>
                 </div>
@@ -2814,27 +2876,13 @@ function ServerDetailDrawer({
             )}
           </div>
         </section>
-        <section className='premium-probe-drawer-section'>
-          <h3>三网回程</h3>
-          <div className='premium-probe-drawer-routes'>
-            {(server.return_routes || []).length === 0 ? (
-              <p>暂无回程数据</p>
-            ) : (
-              (server.return_routes || []).map((item, routeIndex) => (
-                <span key={`${item.carrier}-${routeIndex}`}>
-                  <b>{displayReturnRoute(item.route_type)}</b>
-                  <small>
-                    {
-                      { telecom: '电信', unicom: '联通', mobile: '移动' }[
-                        item.carrier
-                      ]
-                    }
-                  </small>
-                </span>
-              ))
-            )}
-          </div>
-        </section>
+        {/* 主控设了这台不在探针上显示回程：整节不画，而不是「暂无回程数据」 */}
+        {!returnRoutesHidden(server) && (
+          <section className='premium-probe-drawer-section'>
+            <h3>三网回程</h3>
+            <PremiumDrawerRoutes server={server} />
+          </section>
+        )}
         <section className='premium-probe-drawer-section'>
           <UnlockDetails key={index} unlocks={server.unlocks} />
         </section>
@@ -2899,6 +2947,8 @@ export function PremiumProbePage({
   onThemeChange,
 }: PremiumProbePageProps) {
   const networkSpeed = useNetworkSpeed()
+  // 卡片占位高度：固定部分约 427px，每个延迟组一行约 47px（主控探测点可以是 1～6 个）
+  const cardHeight = 427 + 47 * useProbe().pingGroups.count
   const servers = useMemo(() => data?.servers || [], [data?.servers])
   const regions = useMemo(() => buildRegions(servers), [servers])
   const totalDownload = servers.reduce(
@@ -2911,6 +2961,7 @@ export function PremiumProbePage({
   )
   const [status, setStatus] = useState<StatusFilter>('all')
   const [region, setRegion] = useState('all')
+  const [search, setSearch] = useState('')
   const [selectedServer, setSelectedServer] = useState<number>()
   const [view, setView] = useState<PremiumProbeView>(() => {
     if (typeof window === 'undefined') return 'card'
@@ -3062,15 +3113,20 @@ export function PremiumProbePage({
     trafficQuota: data?.show_traffic_quota !== false,
     renewalTimeline: data?.show_renewal_timeline !== false,
   }
-  const visibleServers = servers.filter((server) => {
-    const statusMatches =
-      status === 'all' ||
-      (status === 'online' && server.online) ||
-      (status === 'offline' && !server.online)
-    return (
-      statusMatches && (region === 'all' || serverRegionKey(server) === region)
-    )
-  })
+  // 带上在完整列表里的序号：详情抽屉、延迟组的记忆和趋势都按它找服务器，筛选后不能用筛选结果里的位置
+  const visibleServers = servers
+    .map((server, index) => ({ server, index }))
+    .filter(({ server }) => {
+      const statusMatches =
+        status === 'all' ||
+        (status === 'online' && server.online) ||
+        (status === 'offline' && !server.online)
+      return (
+        statusMatches &&
+        (region === 'all' || serverRegionKey(server) === region) &&
+        matchesServerSearch(server, search)
+      )
+    })
 
   const changeView = (next: PremiumProbeView) => {
     setView(next)
@@ -3176,6 +3232,7 @@ export function PremiumProbePage({
           >
             <Layers />
           </button>
+          <BackgroundToggle className='premium-probe-login premium-probe-watermark-toggle' />
           <button
             type='button'
             className={`premium-probe-login premium-probe-platinum-toggle${colorMode === 'dark' || (colorMode === 'auto' && !autoPlatinum) ? '' : ' is-on'}`}
@@ -3329,6 +3386,16 @@ export function PremiumProbePage({
                 <span>实时资源与网络状态</span>
               </div>
               <div className='premium-probe-filters'>
+                <label className='premium-probe-search'>
+                  <Search />
+                  <input
+                    type='search'
+                    aria-label='搜索服务器'
+                    placeholder='搜索名称、地区、服务商…'
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                </label>
                 {[
                   ['all', `全部 ${servers.length}`],
                   ['online', `在线 ${online}`],
@@ -3365,12 +3432,12 @@ export function PremiumProbePage({
                 </div>
               ) : (
                 <div className='premium-probe-card-grid'>
-                  {visibleServers.map((server, index) => (
+                  {visibleServers.map(({ server, index }) => (
                     <LazyCard
                       key={`${server.name || 'server'}-${index}`}
                       className='premium-probe-server-card'
                       name={server.name || `服务器 ${index + 1}`}
-                      estimatedHeight={309}
+                      estimatedHeight={cardHeight}
                     >
                       <PremiumServerCard
                         server={server}
