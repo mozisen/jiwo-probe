@@ -1,4 +1,4 @@
-export type ThemeName = 'pixel' | 'flat' | 'anime' | 'glass' | 'sweet' | 'meow' | 'mono' | 'lumina' | 'premium' | 'ran' | 'glassmorphism' | 'emerald' | 'lite' | 'luminaplus' | 'nezha'
+export type ThemeName = 'pixel' | 'flat' | 'anime' | 'glass' | 'sweet' | 'meow' | 'mono' | 'lumina' | 'premium' | 'ran' | 'glassmorphism' | 'emerald' | 'lite' | 'luminaplus' | 'nezha' | 'pane' | 'pixel-room' | 'cosmos' | 'meridian'
 
 export interface ProbeBackgroundAppearance {
   url: string
@@ -53,6 +53,8 @@ export interface ProbeServer {
   traffic_used_down?: number
   traffic_used_total?: number
   traffic_limit?: number
+  /** 服务器流量进制：decimal 时 1 GB = 1000³ 字节，其余按 1024³（主控 #2092） */
+  traffic_unit?: 'binary' | 'decimal' | string
   traffic_source?: 'xray' | 'system'
   traffic_stats_mode?: 'both' | 'upload' | 'download' | 'max'
   traffic_adjustment?: number
@@ -92,6 +94,8 @@ export interface ProbeServer {
   os?: string
   kernel?: string
   arch?: string
+  /** agent 跑在 Docker 容器里（喵星工坊的服务器明细显示「运行环境」） */
+  in_docker?: boolean
   /** 整机 TCP ESTABLISHED 连接数，不等于代理用户数。 */
   tcp_connections?: number
   /** 整机 UDP socket 数。 */
@@ -111,6 +115,10 @@ export interface ProbeServer {
   provider_logo?: string
   telecom_paid_peer?: boolean
   return_routes?: ProbeReturnRoute[]
+  /** IPv6 回程（主控 v0.6.6 起，开了「同时测 IPv6 回程」且这台有 IPv6 结果才有） */
+  return_routes_v6?: ProbeReturnRoute[]
+  /** 主控 v0.6.6-beta.14 起：管理员设了这台不在探针上显示回程（此时不下发 return_routes） */
+  return_route_hidden?: boolean
 }
 
 export interface ProbeUnlock {
@@ -131,6 +139,8 @@ export interface ProbePayload {
   enabled: boolean
   block_login?: boolean
   show_name?: boolean
+  /** 主控关了价格展示时为 false；价格字段本身也会被省略（v0.6.5 起） */
+  show_price?: boolean
   show_globe?: boolean
   show_forward?: boolean
   show_daily_trend?: boolean
@@ -140,7 +150,7 @@ export interface ProbePayload {
   show_traffic_quota?: boolean
   show_renewal_timeline?: boolean
   show_health_score?: boolean
-  /** 主控「三网延迟」：哪三个探测点代表电信 / 联通 / 移动（只带 isp / key / label）。开启时卡片延迟组优先用它，见 applyTriIsp。 */
+  /** 主控「延迟丢包探测点」（v0.6.5 及更早是固定电信 / 联通 / 移动三个的「三网延迟」）：v0.6.6 起 1～6 个、顺序即展示顺序（只带 isp / key / label）。开启时卡片延迟组优先用它，见 applyTriIsp。 */
   tri_isp?: { enabled?: boolean; targets?: Array<{ isp?: string; key?: string; label?: string }> }
   /** Controller history retention in days (1–7); absent on older controllers. */
   history_days?: number

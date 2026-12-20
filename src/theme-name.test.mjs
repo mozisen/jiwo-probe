@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canonicalThemeOverride, isBuiltinTheme, parseThemeName } from './theme-name.ts'
+import { canonicalThemeOverride, cosmosMode, isBuiltinTheme, parseThemeName } from './theme-name.ts'
 
 const themeNames = [
   'pixel', 'flat', 'anime', 'glass', 'sweet', 'meow', 'mono', 'lumina', 'luminaplus', 'premium',
-  'ran', 'glassmorphism', 'emerald', 'lite', 'nezha',
+  'ran', 'glassmorphism', 'emerald', 'lite', 'nezha', 'pane', 'pixel-room', 'cosmos', 'meridian',
   'ran-night', 'ran-mist', 'ran-ember', 'ran-sakura', 'ran-lavender',
   'ran-tomcat', 'ran-teal', 'ran-midnight', 'ran-mint', 'ran-butter', 'ran-ji',
 ]
@@ -24,7 +24,7 @@ test('all built-in themes and Ran variants ignore case in controller names and s
 test('all existing color suffixes and legacy aliases ignore case without losing their modes', () => {
   for (const name of ['lumina-gold', 'lumina-platinum', 'premium-platinum', 'premium-light',
     'luminaplus-light', 'luminaplus-dark', 'glassmorphism-light', 'glassmorphism-dark',
-    'lite-light', 'lite-dark', 'mini-light', 'mini-dark', 'nezha-light', 'nezha-dark', 'sweet-light', 'sweet-dark', 'meow-light', 'meow-dark', 'mono-light', 'mono-dark', 'glass-light', 'glass-dark']) {
+    'lite-light', 'lite-dark', 'mini-light', 'mini-dark', 'nezha-light', 'nezha-dark', 'pane-light', 'pane-dark', 'sweet-light', 'sweet-dark', 'meow-light', 'meow-dark', 'mono-light', 'mono-dark', 'glass-light', 'glass-dark']) {
     const expected = parseThemeName(name)
     for (const input of [name.toUpperCase(), mixedCase(name), ` ${name.toUpperCase().replaceAll('-', '_')} `]) {
       assert.deepEqual(parseThemeName(input), expected, input)
@@ -103,6 +103,12 @@ test('nezha 及 -light / -dark：不带后缀跟随系统，后缀固定明暗',
   assert.equal(isBuiltinTheme('Nezha'), true)
 })
 
+test('pane 及 -light / -dark：不带后缀跟随系统，后缀固定明暗', () => {
+  assert.deepEqual(parseThemeName('pane'), { theme: 'pane', gold: false, platinum: false })
+  assert.deepEqual(parseThemeName('Pane-Light'), { theme: 'pane', gold: false, platinum: false, light: true })
+  assert.deepEqual(parseThemeName('PANE_DARK'), { theme: 'pane', gold: false, platinum: false, light: false })
+})
+
 test('sweet 及 -light / -dark：不带后缀按时间自动明暗，后缀固定明暗', () => {
   assert.deepEqual(parseThemeName('sweet'), { theme: 'sweet', gold: false, platinum: false })
   assert.deepEqual(parseThemeName('Sweet-Light'), { theme: 'sweet', gold: false, platinum: false, light: true })
@@ -125,4 +131,47 @@ test('glass 及 -light / -dark：液态玻璃不带后缀按时间自动明暗�
   assert.deepEqual(parseThemeName('glass'), { theme: 'glass', gold: false, platinum: false })
   assert.deepEqual(parseThemeName('Glass-Light'), { theme: 'glass', gold: false, platinum: false, light: true })
   assert.deepEqual(parseThemeName('GLASS_DARK'), { theme: 'glass', gold: false, platinum: false, light: false })
+})
+
+test('pixel-room：喵星工坊只有一套深色配色，连字符、下划线、连写都认', () => {
+  for (const input of ['pixel-room', 'Pixel_Room', 'PIXELROOM', ' pixel room ']) {
+    assert.deepEqual(parseThemeName(input), { theme: 'pixel-room', gold: false, platinum: false }, input)
+    assert.equal(isBuiltinTheme(input), true, input)
+    assert.equal(canonicalThemeOverride(input), 'pixel-room', input)
+  }
+  // 旧的像素风主题不受影响
+  assert.equal(parseThemeName('pixel').theme, 'pixel')
+})
+
+test('cosmos：访客选的明暗优先，主控带 -light / -dark 固定，只写 cosmos 是自动', () => {
+  assert.equal(cosmosMode(null, undefined), 'auto')
+  assert.equal(cosmosMode(null, parseThemeName('cosmos').light), 'auto')
+  assert.equal(cosmosMode(null, parseThemeName('cosmos-dark').light), 'dark')
+  assert.equal(cosmosMode(null, parseThemeName('cosmos-light').light), 'light')
+  assert.equal(cosmosMode('dark', true), 'dark')
+  assert.equal(cosmosMode('light', false), 'light')
+  assert.equal(cosmosMode('auto', false), 'auto')
+  assert.equal(cosmosMode('bogus', false), 'dark')
+})
+
+test('cosmos：深空星海不带后缀不指定明暗，-light / -dark 固定明暗，原主题全名 obsidian-cosmos 也认', () => {
+  for (const input of ['cosmos-light', 'Cosmos_Light', 'obsidian-cosmos-light']) assert.deepEqual(parseThemeName(input), { theme: 'cosmos', gold: false, platinum: false, light: true }, input)
+  for (const input of ['cosmos-dark', 'obsidian-cosmos-dark']) assert.deepEqual(parseThemeName(input), { theme: 'cosmos', gold: false, platinum: false, light: false }, input)
+  for (const input of ['cosmos', 'Cosmos', 'obsidian-cosmos', 'Obsidian_Cosmos', 'OBSIDIANCOSMOS']) {
+    assert.deepEqual(parseThemeName(input), { theme: 'cosmos', gold: false, platinum: false }, input)
+    assert.equal(isBuiltinTheme(input), true, input)
+    assert.equal(canonicalThemeOverride(input), 'cosmos', input)
+  }
+})
+
+test('meridian：子午线不带后缀不指定明暗，-light / -romance 固定浅色，-dark / -umbrella 固定深色', () => {
+  for (const input of ['meridian-light', 'Meridian_Light', 'meridian-romance']) assert.deepEqual(parseThemeName(input), { theme: 'meridian', gold: false, platinum: false, light: true }, input)
+  for (const input of ['meridian-dark', 'meridian-umbrella', 'MERIDIANUMBRELLA']) assert.deepEqual(parseThemeName(input), { theme: 'meridian', gold: false, platinum: false, light: false }, input)
+  for (const input of ['meridian', 'Meridian']) {
+    assert.deepEqual(parseThemeName(input), { theme: 'meridian', gold: false, platinum: false }, input)
+    assert.equal(canonicalThemeOverride(input), 'meridian', input)
+  }
+  assert.equal(isBuiltinTheme('meridian'), true)
+  assert.equal(cosmosMode(null, parseThemeName('meridian').light), 'auto')
+  assert.equal(cosmosMode(null, parseThemeName('meridian-umbrella').light), 'dark')
 })

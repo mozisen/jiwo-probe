@@ -10,7 +10,9 @@ import { Twemoji } from '../Twemoji'
 import { applyAppearance, getNezhaMode, getThemeOverride, setNezhaMode } from '../use-probe'
 import { useNetworkSpeed } from '../use-network-speed'
 import { bytes, hasLeadingFlag, probeRegion, regionFlag } from '../server-format'
-import { SystemIcon, displayReturnRoute, routeCarrierLabels } from '../components/ServerVisuals'
+import { sharedTrafficUnit } from '../traffic-display'
+import { SystemIcon } from '../components/ServerVisuals'
+import { returnRouteLines } from '../return-routes'
 import { ProbeLicenseBar } from '../components/ProbeLicenseBar'
 import { ForwardOverview } from '../deferred'
 import { billingInfo, cpuPct, osShortName, diskPct, memPct, nezhaOverview, NEZHA_SORT_LABELS, NEZHA_SORT_TYPES, regionTabs, selectNezhaServers, totalDown, totalUp, uptimeLabel, usageTone, type NezhaSortOrder, type NezhaSortType, type NezhaStatus } from './nezha-model'
@@ -60,7 +62,7 @@ export default function NezhaApp({ data, error, onThemeChange }: { data: ProbePa
           <button type="button" className={`nz-card nz-overview-card tone-red${status === 'offline' ? ' is-active' : ''}`} aria-pressed={status === 'offline'} onClick={() => setStatus(status === 'offline' ? 'all' : 'offline')}>
             <p>离线服务器</p><div><i className="nz-dot red" /><strong>{overview.offline}</strong></div>
           </button>
-          <NetworkCard up={overview.up} down={overview.down} upSpeed={overview.upSpeed} downSpeed={overview.downSpeed} />
+          <NetworkCard up={overview.up} down={overview.down} upSpeed={overview.upSpeed} downSpeed={overview.downSpeed} unit={sharedTrafficUnit(servers)} />
         </section>
         {servers.length > 0 && (
           <div className="nz-controls">
@@ -159,12 +161,12 @@ function NezhaGreeting() {
   )
 }
 
-function NetworkCard({ up, down, upSpeed, downSpeed }: { up: number; down: number; upSpeed: number; downSpeed: number }) {
+function NetworkCard({ up, down, upSpeed, downSpeed, unit }: { up: number; down: number; upSpeed: number; downSpeed: number; /** 合计的流量进制 */ unit?: string }) {
   const networkSpeed = useNetworkSpeed()
   return (
     <div className="nz-card nz-overview-card tone-purple nz-network-card">
       <p>网络</p>
-      <section className="nz-network-total"><span className="up">↑{bytes(up, false)}</span><span className="down">↓{bytes(down, false)}</span></section>
+      <section className="nz-network-total"><span className="up">↑{bytes(up, false, unit)}</span><span className="down">↓{bytes(down, false, unit)}</span></section>
       <section className="nz-network-speed"><span><ArrowUp size={11} />{networkSpeed(upSpeed)}</span><span><ArrowDown size={11} />{networkSpeed(downSpeed)}</span></section>
     </div>
   )
@@ -200,13 +202,18 @@ function Billing({ server }: { server: ProbeServer }) {
 
 // 哪吒前台的 PlanInfo：流量额度（绿）与三网回程（蓝）两种标签
 function Plan({ server }: { server: ProbeServer }) {
-  const routes = (server.return_routes || []).filter((route) => route.route_type && !/unknown/i.test(route.route_type))
-  const carriers = routes.map((route) => `${routeCarrierLabels[route.carrier as keyof typeof routeCarrierLabels] || route.carrier} ${displayReturnRoute(route.route_type || '')}`)
-  if (!server.traffic_limit && !carriers.length) return null
+  const { lines } = returnRouteLines(server)
+  const carriers = lines.filter((line) => line.known).map((line) => `${line.label} ${line.routeType}`)
+  // IPv6 回程：三家都和 IPv4 同线时不另列，在回程标签前标「4·6」；否则单独一个 v6 标签。没有 IPv6 结果的服务器不出现
+  const withV6 = lines.filter((line) => line.v6)
+  const allSame = withV6.length > 0 && withV6.length === lines.filter((line) => line.known).length && withV6.every((line) => line.same)
+  const carriersV6 = allSame ? [] : withV6.map((line) => `${line.label} ${line.v6!.routeType}`)
+  if (!server.traffic_limit && !carriers.length && !carriersV6.length) return null
   return (
     <section className="nz-plan">
-      {!!server.traffic_limit && <span className="green">{bytes(server.traffic_limit, false)}</span>}
-      {!!carriers.length && <span className="blue">{carriers.join('｜')}</span>}
+      {!!server.traffic_limit && <span className="green">{bytes(server.traffic_limit, false, server.traffic_unit)}</span>}
+      {!!carriers.length && <span className="blue" title={allSame ? 'IPv4、IPv6 同一线路' : undefined}>{allSame && '4·6 '}{carriers.join('｜')}</span>}
+      {!!carriersV6.length && <span className="blue" title="IPv6 回程">v6 {carriersV6.join('｜')}</span>}
     </section>
   )
 }
@@ -248,8 +255,8 @@ const NezhaCard = memo(function NezhaCard({ server, index }: { server: ProbeServ
           {metrics.map((item) => <div key={item.label}><p>{item.label}</p><strong>{item.value}</strong>{item.bar !== undefined && <UsageBar value={item.bar} />}</div>)}
         </section>
         <section className="nz-transfer">
-          <span className="secondary" title="本期上行流量">上传：{bytes(totalUp(server), false)}</span>
-          <span className="outline" title="本期下行流量">下载：{bytes(totalDown(server), false)}</span>
+          <span className="secondary" title="本期上行流量">上传：{bytes(totalUp(server), false, server.traffic_unit)}</span>
+          <span className="outline" title="本期下行流量">下载：{bytes(totalDown(server), false, server.traffic_unit)}</span>
         </section>
         <Plan server={server} />
       </div>
@@ -271,8 +278,8 @@ const NezhaInlineCard = memo(function NezhaInlineCard({ server, index }: { serve
     { label: '存储', value: `${diskPct(server).toFixed(2)}%`, bar: diskPct(server) },
     { label: '上传', value: <SpeedValue text={networkSpeed(server.upload_speed)} /> },
     { label: '下载', value: <SpeedValue text={networkSpeed(server.download_speed)} /> },
-    { label: '上传总量', value: bytes(totalUp(server), false) },
-    { label: '下载总量', value: bytes(totalDown(server), false) },
+    { label: '上传总量', value: bytes(totalUp(server), false, server.traffic_unit) },
+    { label: '下载总量', value: bytes(totalDown(server), false, server.traffic_unit) },
   ]
   return (
     <article className="nz-card nz-inline" {...link} aria-label={`${name}，查看详情`}>

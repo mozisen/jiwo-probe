@@ -1,6 +1,7 @@
 import { ProviderLogo } from '../ProviderLogo'
 import { THEME_OPTIONS } from '../theme-picker-model'
 import { ThemeSelect } from '../ThemePicker'
+import { BackgroundToggle } from '../BackgroundToggle'
 import { useNetworkSpeed } from '../use-network-speed'
 import { UnlockButton } from '../ServerCapabilities'
 import { ConnectionLabel } from '../ConnectionLabel'
@@ -39,8 +40,10 @@ import { ConnectionHistory } from '../ConnectionHistory'
 import './gm.css'
 import { useVisitorInfo } from '../ran/hooks/useVisitorInfo'
 import { ReturnRouteBadges, SystemIcon } from '../components/ServerVisuals'
+import { returnRouteLines } from '../return-routes'
 import { ForwardOverview, ServerDetail, TrafficDialog } from '../deferred'
 import { bytes, expiring, expired, hasLeadingFlag, pct, regionFlag } from '../server-format'
+import { sharedTrafficUnit } from '../traffic-display'
 import type { EnrichedServer } from '../use-probe'
 import { GmEarth, type GmRegion } from './GmEarth'
 
@@ -54,8 +57,8 @@ function systemTitle(server: ProbeServer): string {
   return parts.join(' · ') || '系统信息'
 }
 
-function splitBytesText(value: number): { value: string; unit: string } {
-  const v = bytes(value)
+function splitBytesText(value: number, trafficUnit?: string): { value: string; unit: string } {
+  const v = bytes(value, true, trafficUnit)
   const match = /^([\d.]+)\s*(\w+)?$/.exec(v)
   if (!match) return { value: v, unit: '' }
   return { value: match[1], unit: match[2] || '' }
@@ -161,10 +164,16 @@ function GmNodeCard({ server, index }: { server: EnrichedServer; index: number }
     const normalized = route.toUpperCase().replace(/[^A-Z0-9]/g, '')
     return normalized === 'CMIN' ? 'CMI' : normalized
   }
+  const routesV6 = new Map(returnRouteLines(server).lines.flatMap((line) => line.v6 ? [[line.carrier as string, line.v6.routeType] as const] : []))
   const routeLines = (server.return_routes || [])
     .map((route) => ({ carrier: route.carrier, type: (route.route_type || '').trim() }))
     .filter((route) => route.type && route.type.toLowerCase() !== 'unknown')
-    .map((route) => ({ carrier: carrierLabels[route.carrier] || route.carrier, type: displayRoute(route.type) }))
+    .map((route) => {
+      // IPv6 回程接在同一家的标签后面
+      const v6 = routesV6.get(route.carrier)
+      const type = displayRoute(route.type)
+      return { carrier: carrierLabels[route.carrier] || route.carrier, type, v6: v6 && displayRoute(v6), same: !!v6 && displayRoute(v6) === type }
+    })
 
   return (
     <>
@@ -246,8 +255,8 @@ function GmNodeCard({ server, index }: { server: EnrichedServer; index: number }
                 </div>
                 <div className="gm-meter"><i className={`gm-fill-${trafficPct !== undefined ? statusOf(trafficPct) : 'ok'}`} style={{ width: `${Math.min(100, trafficPct ?? (server.traffic_limit ? 0 : 100))}%` }} /></div>
                 <div className="gm-metric-sub">
-                  {bytes(server.traffic_used, false)}
-                  {server.traffic_limit ? ` / ${bytes(server.traffic_limit, false)}` : ' / ∞'}
+                  {bytes(server.traffic_used, false, server.traffic_unit)}
+                  {server.traffic_limit ? ` / ${bytes(server.traffic_limit, false, server.traffic_unit)}` : ' / ∞'}
                 </div>
               </button>
             )}
@@ -267,19 +276,19 @@ function GmNodeCard({ server, index }: { server: EnrichedServer; index: number }
             <div className="gm-quick-cell">
               <div className="gm-quick-line gm-q-cycle-up">
                 <ArrowUp size={11} />
-                <span>{cycleUp !== undefined ? bytes(cycleUp) : '—'}</span>
+                <span>{cycleUp !== undefined ? bytes(cycleUp, true, server.traffic_unit) : '—'}</span>
               </div>
               <div className="gm-quick-line gm-q-cycle-down">
                 <ArrowDown size={11} />
-                <span>{cycleDown !== undefined ? bytes(cycleDown) : '—'}</span>
+                <span>{cycleDown !== undefined ? bytes(cycleDown, true, server.traffic_unit) : '—'}</span>
               </div>
             </div>
             <div className="gm-quick-cell gm-connection-cell" aria-label="整机连接数">
-              <div className="gm-quick-line gm-q-connection" title={`TCP ${tcpCount}：整机已建立连接数，非代理用户数；未上报显示 —。`}>
+              <div className="gm-quick-line gm-q-connection" title={`TCP ${tcpCount}：整机已建立连接数；未上报显示 —。`}>
                 <ConnectionLabel protocol="TCP" size={11} />
                 <strong>{tcpCount}</strong>
               </div>
-              <div className="gm-quick-line gm-q-connection" title={`UDP ${udpCount}：整机 socket 数，非代理用户数；未上报显示 —。`}>
+              <div className="gm-quick-line gm-q-connection" title={`UDP ${udpCount}：整机 socket 数；未上报显示 —。`}>
                 <ConnectionLabel protocol="UDP" size={11} />
                 <strong>{udpCount}</strong>
               </div>
@@ -291,8 +300,10 @@ function GmNodeCard({ server, index }: { server: EnrichedServer; index: number }
           {routeLines.length > 0 ? (
             <div className="gm-tags">
               {routeLines.map((line) => (
-                <span key={line.carrier} className="gm-tag" title={`${line.carrier}回程: ${line.type}`}>
+                <span key={line.carrier} className="gm-tag" title={`${line.carrier}回程: ${line.v6 ? `IPv4 ${line.type} · IPv6 ${line.v6}` : line.type}`}>
                   {line.carrier} {line.type}
+                  {/* IPv6 回程：同线接「4·6」小标，不同线接「v6 线路」 */}
+                  {line.v6 && (line.same ? <i className="route-both-inline">4·6</i> : <em className="route-v6-inline">v6 {line.v6}</em>)}
                 </span>
               ))}
             </div>
@@ -341,7 +352,9 @@ function GmGeneralCards({ servers }: { servers: ProbeServer[] }) {
     }
     const mem = splitBytesText(memUsed)
     const disk = splitBytesText(diskUsed)
-    const traffic = splitBytesText(trafficUsed)
+    // 合计的进制：全部十进制才按 1000
+    const trafficUnit = sharedTrafficUnit(servers)
+    const traffic = splitBytesText(trafficUsed, trafficUnit)
     const upSpeed = splitSpeedText(up, networkSpeed)
     const downSpeed = splitSpeedText(down, networkSpeed)
     const valueText = totalValue > 0 ? formatMoney(totalValue, 'CNY', true).replace(/¥/, '') : '—'
@@ -376,7 +389,7 @@ function GmGeneralCards({ servers }: { servers: ProbeServer[] }) {
         icon: <Database size={20} />,
         value: traffic.value,
         unit: traffic.unit,
-        tooltip: `↑ ${bytes(servers.reduce((acc, s) => acc + (s.cumulative_up || 0), 0))}\n↓ ${bytes(servers.reduce((acc, s) => acc + (s.cumulative_down || 0), 0))}`,
+        tooltip: `↑ ${bytes(servers.reduce((acc, s) => acc + (s.cumulative_up || 0), 0), true, trafficUnit)}\n↓ ${bytes(servers.reduce((acc, s) => acc + (s.cumulative_down || 0), 0), true, trafficUnit)}`,
       },
       {
         key: 'uploadSpeed',
@@ -547,8 +560,12 @@ export default function GmApp({
   useEffect(() => {
     document.body.classList.add('gm-body')
     document.body.classList.toggle('gm-light-body', resolvedColorMode === 'light')
+    // 根元素的底色也要跟着明暗走（见 gm.css 的 :root.gm-root）
+    document.documentElement.classList.add('gm-root')
+    document.documentElement.classList.toggle('gm-light-root', resolvedColorMode === 'light')
     return () => {
       document.body.classList.remove('gm-body', 'gm-light-body')
+      document.documentElement.classList.remove('gm-root', 'gm-light-root')
     }
   }, [colorMode])
 
@@ -578,6 +595,7 @@ export default function GmApp({
           <span>{title}</span>
         </a>
         <div className="gm-header-actions">
+          <BackgroundToggle className="gm-header-btn" />
           <button
             type="button"
             className="gm-header-btn gm-color-btn"
@@ -679,7 +697,7 @@ export default function GmApp({
                         <td className="tabular">{server.cpu_pct !== undefined ? `${server.cpu_pct.toFixed(1)}%` : '—'}</td>
                         <td className="tabular">{server.mem_total ? `${pct(server.mem_used, server.mem_total).toFixed(1)}%` : '—'}</td>
                         <td className="tabular">{server.disk_total ? `${pct(server.disk_used, server.disk_total).toFixed(1)}%` : '—'}</td>
-                        <td className="tabular">{server.traffic_used !== undefined ? bytes(server.traffic_used, false) : '—'}</td>
+                        <td className="tabular">{server.traffic_used !== undefined ? bytes(server.traffic_used, false, server.traffic_unit) : '—'}</td>
                         <td className="tabular">
                           <span className="gm-table-speed-down">{networkSpeed(server.download_speed)}</span>
                           {' / '}
