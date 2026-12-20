@@ -1,3 +1,4 @@
+import { PROBE_TIME_ZONE } from '../probe-time.ts'
 import { ProviderLogo } from '../ProviderLogo'
 import { returnRouteLines, returnRoutesHidden } from '../return-routes'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -135,7 +136,7 @@ export default function MiniServerDetail({ server, index, onClose, showHealthSco
                 ? <b className="mini-detail-route-both" title="IPv4、IPv6 同一线路">4·6</b>
                 : <em className={line.v6.premium ? 'gold' : undefined}><i>v6</i>{line.v6.routeType}</em>)}
               <small>{line.route?.region || line.v6?.region || '地区未上报'}</small>
-              <small>{Number.isFinite(time) ? new Date(time).toLocaleString('zh-CN', { hour12: false }) : '检测时间未上报'}</small>
+              <small>{Number.isFinite(time) ? new Date(time).toLocaleString('zh-CN', { timeZone: PROBE_TIME_ZONE, hour12: false }) : '检测时间未上报'}</small>
             </section>
           })}</div>
         </>}
